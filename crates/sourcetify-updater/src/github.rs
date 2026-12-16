@@ -1,13 +1,11 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use reqwest::Client;
 use reqwest::header::{ACCEPT, USER_AGENT};
+use reqwest::{Client, Url};
 use serde::Deserialize;
-use sourcetify_core::models::{UpdateInfo, UpdateStatus};
-use sourcetify_core::{Result, SourcetifyError};
-use url::Url;
 
 use crate::semver::{SemVer, is_newer};
+use crate::{Result, UpdateInfo, UpdateStatus, UpdaterError};
 
 /// Default GitHub repository slug (`owner/repo`) for Sourcetify releases.
 pub const DEFAULT_GITHUB_REPO: &str = "radpower/sourcetify";
@@ -53,7 +51,7 @@ fn now_epoch_secs() -> u64 {
 fn validate_repo_slug(repo: &str) -> Result<(&str, &str)> {
     let trimmed = repo.trim();
     let Some((owner, name)) = trimmed.split_once('/') else {
-        return Err(SourcetifyError::Config(format!(
+        return Err(UpdaterError::Config(format!(
             "invalid GitHub repository slug '{repo}'; expected owner/repo"
         )));
     };
@@ -65,7 +63,7 @@ fn validate_repo_slug(repo: &str) -> Result<(&str, &str)> {
             && part != ".."
     };
     if !valid_part(owner) || !valid_part(name) {
-        return Err(SourcetifyError::Config(format!(
+        return Err(UpdaterError::Config(format!(
             "invalid GitHub repository slug '{repo}'"
         )));
     }
@@ -75,11 +73,11 @@ fn validate_repo_slug(repo: &str) -> Result<(&str, &str)> {
 fn build_latest_release_url(api_base: &str, repo: &str) -> Result<Url> {
     let (owner, name) = validate_repo_slug(repo)?;
     let mut url = Url::parse(api_base)
-        .map_err(|err| SourcetifyError::Config(format!("invalid GitHub API base URL: {err}")))?;
+        .map_err(|err| UpdaterError::Config(format!("invalid GitHub API base URL: {err}")))?;
     {
         let mut path = url
             .path_segments_mut()
-            .map_err(|()| SourcetifyError::Config("GitHub API URL cannot be a base".into()))?;
+            .map_err(|()| UpdaterError::Config("GitHub API URL cannot be a base".into()))?;
         path.pop_if_empty();
         path.extend(["repos", owner, name, "releases", "latest"]);
     }
@@ -162,17 +160,16 @@ pub fn evaluate_release(current_version: &str, release: &GitHubRelease) -> Resul
     }
 
     let asset = select_windows_asset(&release.assets).ok_or_else(|| {
-        SourcetifyError::NotFound(format!(
+        UpdaterError::NotFound(format!(
             "release {} has no compatible Windows .exe asset",
             release.tag_name
         ))
     })?;
 
-    let download_url = Url::parse(&asset.browser_download_url).map_err(|err| {
-        SourcetifyError::Serialization(format!("invalid release asset URL: {err}"))
-    })?;
+    let download_url = Url::parse(&asset.browser_download_url)
+        .map_err(|err| UpdaterError::Serialization(format!("invalid release asset URL: {err}")))?;
     if !matches!(download_url.scheme(), "http" | "https") {
-        return Err(SourcetifyError::Config(format!(
+        return Err(UpdaterError::Config(format!(
             "unsupported update download URL scheme '{}'",
             download_url.scheme()
         )));
@@ -220,7 +217,7 @@ pub async fn check_latest_release_with_base(
     let client = Client::builder()
         .timeout(Duration::from_secs(REQUEST_TIMEOUT_SECS))
         .build()
-        .map_err(|err| SourcetifyError::Network(err.to_string()))?;
+        .map_err(|err| UpdaterError::Network(err.to_string()))?;
 
     let user_agent = format!("Sourcetify/{}", current_version.trim());
     let resp = client
@@ -231,9 +228,9 @@ pub async fn check_latest_release_with_base(
         .await
         .map_err(|err| {
             if err.is_timeout() {
-                SourcetifyError::CancelledOrTimeout(err.to_string())
+                UpdaterError::CancelledOrTimeout(err.to_string())
             } else {
-                SourcetifyError::Network(err.to_string())
+                UpdaterError::Network(err.to_string())
             }
         })?;
 
@@ -242,11 +239,11 @@ pub async fn check_latest_release_with_base(
         let code = status.as_u16();
         let body = resp.text().await.unwrap_or_default();
         if code == 404 {
-            return Err(SourcetifyError::NotFound(format!(
+            return Err(UpdaterError::NotFound(format!(
                 "no published GitHub release found for {repo}"
             )));
         }
-        return Err(SourcetifyError::Api {
+        return Err(UpdaterError::Api {
             status: code,
             message: if body.trim().is_empty() {
                 format!("GitHub Releases API returned HTTP {code}")
@@ -257,7 +254,7 @@ pub async fn check_latest_release_with_base(
     }
 
     let release: GitHubRelease = resp.json().await.map_err(|err| {
-        SourcetifyError::Serialization(format!("failed to decode GitHub release JSON: {err}"))
+        UpdaterError::Serialization(format!("failed to decode GitHub release JSON: {err}"))
     })?;
 
     let mut update_status = evaluate_release(current_version, &release)?;

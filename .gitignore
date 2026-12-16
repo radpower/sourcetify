@@ -4,6 +4,10 @@
 **/*.rs.bk
 *.pdb
 
+# Frontend (Vite / Node)
+ui/node_modules/
+ui/dist/
+
 # Cargo lock is optional for libraries, tracked for reproducible app builds if desired;
 # ignore local Cargo overrides
 .cargo/config.toml

@@ -12,12 +12,26 @@ env:
 
 jobs:
   windows-build-and-test:
-    name: Windows MSVC (fmt, clippy, test, release build)
+    name: Windows MSVC (UI build, fmt, clippy, test, release build)
     runs-on: windows-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Install and build frontend
+        working-directory: ui
+        shell: pwsh
+        run: |
+          npm.cmd ci
+          npm.cmd run build
 
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable

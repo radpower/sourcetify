@@ -1,0 +1,339 @@
+//! Tauri v2 IPC commands bridging the Superino React frontend with
+//! `sourcetify-patcher` and `sourcetify-updater`.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use sourcetify_patcher::{
+    ALL_EXTENSIONS, ALL_MOTION_PROFILES, ALL_THEMES, BackupManifest, ExtensionMeta,
+    MotionProfileMeta, PatchApplyResult, PatcherConfig, SpotifyDetection, ThemeMeta,
+    default_backup_dir, load_default_config, read_backup_manifest, save_default_config,
+};
+use sourcetify_updater::{
+    DEFAULT_GITHUB_REPO, UpdateInfo, UpdateStatus, check_latest_release,
+    download_update as dl_update, launch_installer,
+};
+use tauri::{AppHandle, Emitter};
+use tracing::{info, warn};
+
+/// Name of the Tauri event emitted while downloading an update installer.
+pub const UPDATE_PROGRESS_EVENT: &str = "update-progress";
+
+/// Static catalog metadata exported by `sourcetify-patcher`.
+#[derive(Debug, Clone, Serialize)]
+pub struct CatalogSnapshot {
+    pub themes: Vec<ThemeMeta>,
+    pub extensions: Vec<ExtensionMeta>,
+    pub motion_profiles: Vec<MotionProfileMeta>,
+}
+
+impl CatalogSnapshot {
+    #[must_use]
+    pub fn current() -> Self {
+        Self {
+            themes: ALL_THEMES.to_vec(),
+            extensions: ALL_EXTENSIONS.to_vec(),
+            motion_profiles: ALL_MOTION_PROFILES.to_vec(),
+        }
+    }
+}
+
+/// Complete system snapshot loaded on app boot and after mutating operations.
+#[derive(Debug, Clone, Serialize)]
+pub struct SystemState {
+    pub app_version: String,
+    pub github_repo: String,
+    pub config: PatcherConfig,
+    pub detection: SpotifyDetection,
+    pub backup: Option<BackupManifest>,
+    pub catalog: CatalogSnapshot,
+}
+
+/// Result returned to the UI after applying a Sourcetify patch.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PatchResult {
+    pub detection: SpotifyDetection,
+    pub backup_manifest: BackupManifest,
+    pub patched_sha256: String,
+    pub developer_mode_enabled: bool,
+}
+
+impl From<PatchApplyResult> for PatchResult {
+    fn from(res: PatchApplyResult) -> Self {
+        Self {
+            detection: res.detection,
+            backup_manifest: res.backup_manifest,
+            patched_sha256: res.patched_sha256,
+            developer_mode_enabled: res.developer_mode_enabled,
+        }
+    }
+}
+
+/// Progress payload emitted on [`UPDATE_PROGRESS_EVENT`] (`"update-progress"`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateProgressEvent {
+    pub version: String,
+    pub asset_name: String,
+    pub progress_percent: u8,
+}
+
+pub(crate) fn build_system_state_sync() -> Result<SystemState, String> {
+    let config = load_default_config().map_err(|e| e.to_string())?;
+    let custom = config
+        .custom_spotify_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(Path::new);
+    let detection = sourcetify_patcher::detect_spotify(custom);
+    let backup = default_backup_dir()
+        .ok()
+        .and_then(|dir| read_backup_manifest(&dir));
+
+    Ok(SystemState {
+        app_version: env!("CARGO_PKG_VERSION").to_string(),
+        github_repo: DEFAULT_GITHUB_REPO.to_string(),
+        config,
+        detection,
+        backup,
+        catalog: CatalogSnapshot::current(),
+    })
+}
+
+pub(crate) fn normalize_optional_path(raw: Option<String>) -> Option<String> {
+    raw.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+pub(crate) fn updates_download_dir() -> PathBuf {
+    dirs::data_local_dir()
+        .or_else(dirs::cache_dir)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("Sourcetify")
+        .join("updates")
+}
+
+/// Returns the current Sourcetify configuration, Spotify detection, backup manifest, and catalog.
+#[tauri::command]
+pub async fn get_system_state() -> Result<SystemState, String> {
+    tokio::task::spawn_blocking(build_system_state_sync)
+        .await
+        .map_err(|e| format!("failed to query system state: {e}"))?
+}
+
+/// Re-runs Spotify Desktop installation detection (optionally using a custom path).
+#[tauri::command]
+pub async fn detect_spotify(custom_path: Option<String>) -> Result<SpotifyDetection, String> {
+    let normalized = normalize_optional_path(custom_path);
+    tokio::task::spawn_blocking(move || {
+        sourcetify_patcher::detect_spotify(normalized.as_deref().map(Path::new))
+    })
+    .await
+    .map_err(|e| format!("Spotify detection task failed: {e}"))
+}
+
+/// Saves or clears `config.custom_spotify_path` and returns the refreshed [`SystemState`].
+#[tauri::command]
+pub async fn set_custom_spotify_path(path: Option<String>) -> Result<SystemState, String> {
+    let normalized = normalize_optional_path(path);
+    tokio::task::spawn_blocking(move || {
+        let mut config = load_default_config().map_err(|e| e.to_string())?;
+        config.custom_spotify_path = normalized;
+        save_default_config(&config).map_err(|e| e.to_string())?;
+        build_system_state_sync()
+    })
+    .await
+    .map_err(|e| format!("failed to update custom Spotify path: {e}"))?
+}
+
+/// Persists [`PatcherConfig`] to `%LOCALAPPDATA%\Sourcetify\config.json`.
+#[tauri::command]
+pub async fn save_config(config: PatcherConfig) -> Result<PatcherConfig, String> {
+    tokio::task::spawn_blocking(move || {
+        save_default_config(&config).map_err(|e| e.to_string())?;
+        Ok(config)
+    })
+    .await
+    .map_err(|e| format!("failed to save configuration: {e}"))?
+}
+
+/// Saves optional `config` and patches Spotify Desktop (`Apps\xpui.spa` + `prefs`).
+#[tauri::command]
+pub async fn apply_patch(config: Option<PatcherConfig>) -> Result<PatchResult, String> {
+    tokio::task::spawn_blocking(move || {
+        let cfg = match config {
+            Some(c) => {
+                save_default_config(&c).map_err(|e| e.to_string())?;
+                c
+            }
+            None => load_default_config().map_err(|e| e.to_string())?,
+        };
+        let res = sourcetify_patcher::apply_patch(&cfg).map_err(|e| e.to_string())?;
+        info!(
+            patched_sha256 = %res.patched_sha256,
+            dev_mode = res.developer_mode_enabled,
+            "Applied Sourcetify patch to Spotify Desktop"
+        );
+        Ok(PatchResult::from(res))
+    })
+    .await
+    .map_err(|e| format!("patch task failed: {e}"))?
+}
+
+/// Restores the SHA-256 verified stock `Apps\xpui.spa` and `prefs` files.
+#[tauri::command]
+pub async fn restore_stock() -> Result<SystemState, String> {
+    tokio::task::spawn_blocking(move || {
+        let cfg = load_default_config().map_err(|e| e.to_string())?;
+        let custom = normalize_optional_path(cfg.custom_spotify_path);
+        sourcetify_patcher::restore_stock(custom.as_deref().map(Path::new))
+            .map_err(|e| e.to_string())?;
+        info!("Restored stock Spotify Desktop files from backup");
+        build_system_state_sync()
+    })
+    .await
+    .map_err(|e| format!("restore task failed: {e}"))?
+}
+
+/// Launches the official Spotify Desktop executable (or falls back to the `spotify:` protocol URI).
+#[tauri::command]
+pub async fn launch_spotify() -> Result<(), String> {
+    tokio::task::spawn_blocking(|| {
+        let cfg = load_default_config().map_err(|e| e.to_string())?;
+        let custom = normalize_optional_path(cfg.custom_spotify_path);
+        let det = sourcetify_patcher::detect_spotify(custom.as_deref().map(Path::new));
+
+        if let Some(exe) = det.spotify_exe_path.filter(|p| p.is_file()) {
+            let mut cmd = Command::new(&exe);
+            cmd.stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                const DETACHED_PROCESS: u32 = 0x0000_0008;
+                const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+                cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+            }
+            cmd.spawn()
+                .map_err(|e| format!("failed to launch {}: {e}", exe.display()))?;
+            return Ok(());
+        }
+
+        open::that("spotify:").map_err(|e| format!("failed to open Spotify: {e}"))
+    })
+    .await
+    .map_err(|e| format!("launch Spotify task failed: {e}"))?
+}
+
+/// Opens an `http://` or `https://` URL in the user's default system browser.
+#[tauri::command]
+pub async fn open_external_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim().to_string();
+    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
+        return Err(String::from(
+            "only http:// and https:// URLs can be opened externally",
+        ));
+    }
+    tokio::task::spawn_blocking(move || {
+        open::that(&trimmed).map_err(|e| format!("failed to open external URL: {e}"))
+    })
+    .await
+    .map_err(|e| format!("open_external_url task failed: {e}"))?
+}
+
+/// Queries GitHub Releases (`radpower/sourcetify`) for a newer Sourcetify version.
+#[tauri::command]
+pub async fn check_for_updates() -> Result<UpdateStatus, String> {
+    check_latest_release(env!("CARGO_PKG_VERSION"), DEFAULT_GITHUB_REPO)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Downloads the selected update asset, emits `"update-progress"` events, and verifies SHA-256.
+#[tauri::command]
+pub async fn download_update(app: AppHandle, info: UpdateInfo) -> Result<UpdateStatus, String> {
+    let dest_dir = updates_download_dir();
+    let app_handle = app.clone();
+    let version = info.version.clone();
+    let asset_name = info.asset_name.clone();
+
+    let path = dl_update(&info, &dest_dir, move |progress_percent| {
+        let payload = UpdateProgressEvent {
+            version: version.clone(),
+            asset_name: asset_name.clone(),
+            progress_percent,
+        };
+        if let Err(err) = app_handle.emit(UPDATE_PROGRESS_EVENT, payload) {
+            warn!(%err, "Failed to emit update-progress event");
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+
+    Ok(UpdateStatus::ReadyToInstall {
+        info,
+        installer_path: path.display().to_string(),
+    })
+}
+
+/// Launches the downloaded installer detached with `--update` and exits Sourcetify cleanly.
+#[tauri::command]
+pub async fn install_update(app: AppHandle, installer_path: String) -> Result<(), String> {
+    let path = PathBuf::from(&installer_path);
+    tokio::task::spawn_blocking(move || launch_installer(&path))
+        .await
+        .map_err(|e| format!("installer launch task failed: {e}"))?
+        .map_err(|e| e.to_string())?;
+
+    info!("Update installer launched; exiting Sourcetify so installer can update files");
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        app.exit(0);
+    });
+
+    Ok(())
+}
+
+/// Returns the compiled Sourcetify Studio version (`0.2.0`).
+#[tauri::command]
+pub fn get_app_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn catalog_snapshot_exposes_6_themes_7_extensions_and_3_motion_profiles() {
+        let cat = CatalogSnapshot::current();
+        assert_eq!(cat.themes.len(), 6);
+        assert_eq!(cat.extensions.len(), 7);
+        assert_eq!(cat.motion_profiles.len(), 3);
+    }
+
+    #[test]
+    fn normalize_optional_path_trims_and_drops_empty_strings() {
+        assert_eq!(normalize_optional_path(None), None);
+        assert_eq!(normalize_optional_path(Some("   ".into())), None);
+        assert_eq!(
+            normalize_optional_path(Some("  C:\\Spotify  ".into())),
+            Some("C:\\Spotify".into())
+        );
+    }
+
+    #[test]
+    fn app_version_matches_cargo_package() {
+        assert_eq!(get_app_version(), "0.2.0");
+    }
+
+    #[tokio::test]
+    async fn open_external_url_rejects_non_http_schemes() {
+        let err = open_external_url("file:///C:/Windows/System32/cmd.exe".into())
+            .await
+            .expect_err("file:// must be rejected");
+        assert!(err.contains("http:// and https://"));
+    }
+}

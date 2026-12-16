@@ -1,79 +1,73 @@
-# Sourcetify Phase Plan & Handoff Guide
+# Sourcetify Phase Plan & Release History
 
-This document tracks Sourcetify's **completed Phase 1–3 checklists** and the active **Phase 4 release checklist** leading to the public `radpower/sourcetify` `v0.1.0` release.
+This document tracks Sourcetify's **completed `v0.1.0` (`iced 0.14`) milestones** (archived on `legacy-native-client`) and the active **`v0.2.0` Spicetify-Style Rust Patcher & Tauri v2 Studio** checklist.
 
 ---
 
-## 1. Phase 1 Checklist (Completed — Verified in `docs/PHASE1_REVIEW.md`)
+## 1. Phase 1 Checklist (`v0.1.0` — Completed, `docs/PHASE1_REVIEW.md`)
 
-- [x] Workspace `Cargo.toml`, `.gitignore`, `rustfmt.toml`, `clippy.toml`, `docs/PERFORMANCE_BUDGET.md`, and `sourcetify-ui` / `sourcetify-app` stubs
+- [x] Workspace `Cargo.toml`, `.gitignore`, `rustfmt.toml`, `clippy.toml`, `docs/PERFORMANCE_BUDGET.md`, and initial `iced` stubs
 - [x] `README.md`, `docs/ROADMAP.md`, `docs/PHASES.md`, `docs/ARCHITECTURE.md`, and `crates/sourcetify-core` contracts
 - [x] `docs/design/01-tokens-and-theme.md` through `05-onboarding-auth-and-overlays.md`
-- [x] `sourcetify-auth`, `sourcetify-api`, `sourcetify-audio`, `sourcetify-cache` implemented (51 passing workspace tests)
+- [x] `sourcetify-auth`, `sourcetify-api`, `sourcetify-audio`, `sourcetify-cache` (51 passing tests)
 - [x] `docs/PHASE1_REVIEW.md` signed off
 
 ---
 
-## 2. Phase 2 Checklist (Completed — Verified in `docs/PHASE2_REVIEW.md`)
+## 2. Phase 2 Checklist (`v0.1.0` — Completed, `docs/PHASE2_REVIEW.md`)
 
-- [x] Root & crate manifests wired, `clippy`/`rustfmt` installed, `AppSettings` extended (`reduced_motion`, `pinned_playlist_ids`), `SourcetifyShell` & `UiState`/`UiMessage` contracts created
-- [x] `docs/LIVE_POC_GUIDE.md` created and aligned with `crates/sourcetify-api/tests/live_smoke.rs` (`SOURCETIFY_TEST_ACCESS_TOKEN`)
-- [x] Backend Phase 2 hardening (`sourcetify-auth` probe tolerance + cooperative `cancel_login`, `sourcetify-api` `fetch_artwork_bytes` + `all_my_playlists`, `sourcetify-audio` `play_context` + `spawn_connect_poller`, `sourcetify-cache` settings persistence)
-- [x] Full `iced 0.14` (`wgpu`) UI modules (`tokens.rs`, `icons.rs`, `layout.rs`, `player_bar.rs`, `views.rs`, `modals.rs`) and `sourcetify-app` (`runtime.rs`, `main.rs`)
+- [x] `sourcetify-ui` (`tokens.rs`, `icons.rs`, `layout.rs`, `player_bar.rs`, `views.rs`, `modals.rs`) & `sourcetify-app` (`runtime.rs`, `main.rs`)
+- [x] `docs/LIVE_POC_GUIDE.md` aligned with `crates/sourcetify-api/tests/live_smoke.rs`
 - [x] `docs/PHASE2_REVIEW.md` signed off (61 passing tests, 0 warnings)
 
 ---
 
-## 3. Phase 3 Checklist (Completed — Verified in `docs/PHASE3_REVIEW.md`)
+## 3. Phase 3 Checklist (`v0.1.0` — Completed, `docs/PHASE3_REVIEW.md`)
 
-### A. Workspace, Licenses & CI (`org-build`, `org-roadmap`)
-- [x] Added `souvlaki = "0.8"` (`0.8.3`) to root `Cargo.toml` & `crates/sourcetify-app/Cargo.toml`
-- [x] Added `LICENSE-MIT` and `LICENSE-APACHE` at repository root
-- [x] Added `.github/workflows/ci.yml` on `windows-latest` (`cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo build --release -p sourcetify-app`)
-- [x] Updated `docs/PHASES.md`, polished `README.md`, and created `docs/RELEASE_CHECKLIST.md`
-
-### B. Core Redaction, Focus IDs, Scroll Restore & Timer Toasts (`org-arch`)
-- [x] Redacted `fmt::Debug` on `AuthTokens` and `PkceChallenge` (`"[REDACTED]"`)
-- [x] Added `UiCommand::OpenExternalUrl` and `UiCommand::LoadDemoLibrary`
-- [x] Exported stable widget `Id` helpers (`search_input_id()`, `table_filter_input_id()`, `command_palette_input_id()`, `main_scrollable_id()`, `sidebar_scrollable_id()`), `operation::focus`, `scroll_positions` save/restore, one-shot `Task::perform` toast expiry (0% idle wakeup), and `PALETTE_COMMANDS` sync
-
-### C. UI Polish, Focus Rings, Equalizer & Unit Tests (`design-*`)
-- [x] `tokens.rs` & `icons.rs`: focus-ring helpers, `equalizer_bar_heights`, WCAG AA contrast tests, and 47 SVG handle tests
-- [x] `layout.rs`, `player_bar.rs`, `views.rs`, `modals.rs`: scrollable/focus IDs, `"10k Demo"` CTAs, queue/stream polish, hover seekbar/volume animations + clamping tests, equalizer indicator, SMTC status card, and Command Palette filter tests (17 `sourcetify-ui` tests passing)
-
-### D. Backend Hardening, 10k Demo Mode & Windows SMTC (`be-*`)
-- [x] `sourcetify-auth`: `Debug` redaction test, concurrent refresh deduplication test, `examples/login_poc.rs` (13 tests passing)
-- [x] `sourcetify-api`: `all_playlist_tracks` bounded pagination + zero bearer-token logging test (16 unit tests passing; 1 `#[ignore]` live smoke test)
-- [x] `sourcetify-audio`: resolved `--features native-librespot` `vergen` build issue on Windows MSVC (`librespot 0.8.0` wired under `native-librespot`, 15 tests passing) and implemented offline `sourcetify:demo:` playback mode (16 default tests passing)
-- [x] `sourcetify-cache`: 10,000-track SQLite local search benchmark test (16 tests passing)
-- [x] `sourcetify-app`: `media_controls.rs` (Windows SMTC via `souvlaki`), `demo.rs` + `runtime.rs` (`open::that`, 10k offline generator, SMTC sync), and `main.rs` shortcut/HWND wiring (6 tests passing)
-
-### E. Phase 3 Review Gate (`reviewer`)
-- [x] `docs/PHASE3_REVIEW.md` signed off (`cargo fmt --all -- --check`: exit 0; `cargo clippy --workspace --all-targets -- -D warnings`: 0 warnings; `cargo test --workspace`: 89 passed; `target\release\sourcetify-app.exe`: 23.6 MB)
+- [x] Windows SMTC (`souvlaki`), 10k offline Stress Demo + SQLite benchmark, `--features native-librespot` Windows build fix, `Debug` redaction, `LICENSE-MIT`, `LICENSE-APACHE`, `.github/workflows/ci.yml`, `docs/RELEASE_CHECKLIST.md`
+- [x] `docs/PHASE3_REVIEW.md` signed off (89 passing tests, 23.6 MB release `.exe`)
 
 ---
 
-## 4. Phase 4 Checklist: Font Fix, 6 Themes, 120Hz Springs, Auto-Updater, Installer & `v0.1.0` Release
+## 4. Phase 4 Checklist (`v0.1.0` — Completed, `docs/PHASE4_REVIEW.md` & `legacy-native-client`)
 
-### A. Brand Logo, Windows Font Fix & `ThemePalette` (`design-tokens`, `design-themes`, `anim-120hz`)
-- [ ] **Windows Font Fix (`crates/sourcetify-ui/src/tokens.rs`)**: replace unbundled `"Inter"` / `"JetBrains Mono"` and `Weight::Semibold` / `Weight::Medium` with Windows `Segoe UI` / `Consolas` (`Weight::Normal` / `Weight::Bold`) + unit test forbidding regressions
-- [ ] **`ThemePalette` Contract (`tokens.rs`)**: parameterize style helpers on `&'static ThemePalette` and add `clamp_dominant_tint_for_theme(rgb, is_light)`
-- [ ] **Open-Source × Sound-Waves Brand Assets (`assets/logo/`, `icons.rs`)**: create `sourcetify-icon.svg`, `sourcetify-logo.svg`, `sourcetify-256.png`, and multi-size `sourcetify.ico`; update `IconId::BrandLogo`
-- [ ] **6 WCAG-AA Themes (`crates/sourcetify-ui/src/themes.rs`)**: `ObsidianEmerald`, `AmoledPitch`, `MidnightViolet`, `NordFrost`, `SunsetEmber`, `DaylightCrisp` (`is_light: true`), with unit tests asserting `>= 4.5:1` contrast across all 6 themes
-- [ ] **120Hz Spring Motion Engine (`crates/sourcetify-ui/src/animations.rs`)**: `Spring` (240Hz sub-stepping, `dt <= 0.033s`) and `UiAnimations` (sidebar, drawer, modal, view transition, play pulse, toast slide, ambient phase) settling cleanly to 0% idle CPU/GPU + unit tests
+- [x] Windows font fix (`Segoe UI` / `Consolas`), `ThemePalette`, 6 WCAG-AA themes (`themes.rs`), 120Hz spring engine (`animations.rs`)
+- [x] Open-Source × Sound-Waves logo assets (`assets/logo/sourcetify-{icon.svg,logo.svg,256.png,.ico}`) & Windows resource embedding (`build.rs`)
+- [x] `crates/sourcetify-updater` (GitHub Releases SemVer, SHA-256 verification, detached `--update`) & `crates/sourcetify-installer` (`Sourcetify-Setup.exe`) + `installer/sourcetify.iss`
+- [x] `docs/PHASE4_REVIEW.md` signed off (123 passing tests, `.\installer\build-installer.ps1` green)
+- [x] Public GitHub repo `radpower/sourcetify` created and `v0.1.0` published (`c48c2a3`)
 
-### B. Core Models, UI Wiring & 4 UI Category Modules (`org-arch`, `design-layout`, `design-player`, `design-views`, `design-modals`)
-- [ ] `crates/sourcetify-core`: add `ThemeId`, `UpdateInfo`, `UpdateStatus`, `AppSettings::{theme, auto_check_updates}`, `UiCommand::{CheckForUpdates, DownloadUpdate, InstallUpdate}`, and `CoreEvent::UpdateStatusChanged`
-- [ ] `crates/sourcetify-ui/src/lib.rs` & `state.rs`: wire `themes` + `animations`, `SourcetifyShell::theme()`, `needs_frame_ticks()` -> `anim.is_animating(is_playing)`, `on_frame_tick`, transition triggers, and theme/update `PALETTE_COMMANDS`
-- [ ] `layout.rs`, `player_bar.rs`, `views.rs`, `modals.rs`: migrate 100% to `themes::palette(state.settings.theme)`, wire 120Hz spring values, render `IconId::BrandLogo`, add top-bar `"Update vX.Y.Z"` pill, Settings **Theme Picker gallery** (6 cards with 3-color swatches), and Settings **Updates panel**
+---
 
-### C. Auto-Updater, Windows Installer & Runtime (`be-api`, `be-auth`, `be-cache`)
-- [ ] `crates/sourcetify-updater` (`be-api`): `radpower/sourcetify` GitHub Releases checker (`check_latest_release`), SemVer comparison, streaming `download_update` + `verify_sha256`, detached `--update` `launch_installer`, and offline unit tests
-- [ ] `crates/sourcetify-installer` & `installer/build-installer.ps1` (`be-auth`): standalone per-user (`%LOCALAPPDATA%\Programs\Sourcetify`, zero UAC) `Sourcetify-Setup.exe` (`embed-app` feature, Start Menu/Desktop `.lnk`, Add/Remove Programs registry, `--silent`/`--update`/`--uninstall`), plus `dist\` build & `dist\SHA256SUMS.txt`
-- [ ] `crates/sourcetify-cache` & `crates/sourcetify-app` (`be-cache`): persist `AppSettings::{theme, auto_check_updates}`, wire `sourcetify-updater` in `runtime.rs`, and decode `assets/logo/sourcetify-256.png` via `iced::window::icon::from_rgba` in `main.rs`
+## 5. `v0.2.0` Pivot Checklist: Spicetify-Style Rust Patcher & Tauri v2 Studio
 
-### D. Build, Packaging, Docs & GitHub Release (`org-build`, `org-roadmap`, `reviewer`)
-- [ ] `.gitignore` (`dist/`), root `Cargo.toml` (`sourcetify-updater`, `sourcetify-installer`, `winresource`), `crates/sourcetify-app/build.rs` (`sourcetify.ico`), `.github/workflows/ci.yml`, and `.github/workflows/release.yml`
-- [x] `installer/sourcetify.iss` (Inno Setup 6 per-user script), updated `README.md` (`sourcetify-logo.svg`, `radpower/sourcetify` links, 6 themes, 120Hz springs, installer & updater docs), updated `docs/PHASES.md`, and updated `docs/RELEASE_CHECKLIST.md`
-- [ ] `docs/PHASE4_REVIEW.md` signed off (`cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `.\installer\build-installer.ps1` producing `dist\sourcetify-app.exe`, `dist\Sourcetify-Setup.exe`, `dist\SHA256SUMS.txt`)
-- [ ] Clean git commit, public GitHub repository `radpower/sourcetify` pushed to `main`, and `v0.1.0` GitHub Release published
+### A. Archive, Scaffold & Docs (`org-build`, `org-roadmap`)
+- [x] Archive `v0.1.0` `iced` client on `legacy-native-client` branch and push to `origin/legacy-native-client`
+- [x] Remove legacy `iced` crates (`sourcetify-{app,ui,core,api,audio,auth,cache}`), update `.gitignore` (`ui/node_modules/`, `ui/dist/`) & root `Cargo.toml` (`version = "0.2.0"`, `members = ["crates/sourcetify-patcher", "crates/sourcetify-updater", "crates/sourcetify-installer", "src-tauri"]`)
+- [x] Scaffold `ui/` (Vite + React 19 + TypeScript + Tailwind v4 + Framer Motion + `@fontsource-variable/*`) and `npm.cmd install`
+- [x] Scaffold `src-tauri/` (`Cargo.toml`, `tauri.conf.json`, `capabilities/default.json`, `build.rs`)
+- [x] Update `.github/workflows/ci.yml` & `.github/workflows/release.yml` for Node 22 + `ui/` build + Rust checks + `installer/build-installer.ps1`
+- [x] Update `installer/sourcetify.iss` to `0.2.0` (`Sourcetify — Spicetify-Style Rust Patcher & Studio`)
+- [x] Update `README.md`, `docs/ARCHITECTURE.md`, and `docs/PHASES.md` for `v0.2.0` (including `legacy-native-client` reference)
+
+### B. Pure-Rust Patcher, Standalone Updater, Installer & Tauri IPC (`be-api`, `be-cache`, `be-auth`)
+- [ ] `crates/sourcetify-patcher`:
+  - `detect.rs` (official Spotify auto-detect + `WindowsApps\SpotifyAB.*` Store sandbox detection + `xpui.spa` SHA-256 + `Stock`/`Patched`/`NeedsRepatch`)
+  - `backup.rs` (SHA-256 verified backup in `%LOCALAPPDATA%\Sourcetify\backups\` + atomic `restore_stock()`)
+  - `spa.rs` (pure-Rust `zip` patcher injecting `sourcetify/theme.css`, `sourcetify/perf.css`, `sourcetify/extensions.js`, idempotent `<!-- sourcetify:start --> ... <!-- sourcetify:end -->`)
+  - `prefs.rs` (`app.enable-developer-mode=true`), `catalog.rs` (6 themes, 7 extensions/Anti-Lag tweaks, 3 motion profiles, custom CSS), `config.rs` (`%LOCALAPPDATA%\Sourcetify\config.json`), and offline `tempfile` mock `xpui.spa` tests
+- [ ] `crates/sourcetify-updater`: decouple from `sourcetify-core` (standalone `UpdateInfo`, `UpdateStatus`, `UpdaterError` with `serde`), verify `cargo test -p sourcetify-updater`
+- [ ] `src-tauri/src/{main.rs, lib.rs, commands.rs}`: Tauri v2 IPC (`get_system_state`, `detect_spotify`, `set_custom_spotify_path`, `save_config`, `apply_patch`, `restore_stock`, `launch_spotify`, `open_external_url`, `check_for_updates`, `download_update` + `"update-progress"` event, `install_update`, `get_app_version`)
+- [ ] `crates/sourcetify-installer` & `installer/build-installer.ps1`: update banner to `v0.2.0`, build `ui/` (`npm.cmd run build`) -> `cargo build --release -p sourcetify-app` -> `cargo build --release -p sourcetify-installer --features embed-app` -> `dist\` + `dist\SHA256SUMS.txt`
+
+### C. Superino-Grade 120Hz Frontend (`design-tokens`, `design-themes`, `anim-120hz`, `design-layout`, `design-views`, `design-modals`)
+- [ ] `ui/src/styles/{tokens.css, global.css}`, `BrandLogo.tsx`, `ui/public/favicon.svg`: bundled `@fontsource-variable/*` fonts, `#000000`/`#050505`/`#0a0a0a`/`#7fe3c4` Superino tokens + 6 `[data-theme]` palettes
+- [ ] `ui/src/themes/presets.ts`, `ThemesView.tsx`, `LiveSpotifyPreview.tsx`: 6 themes, interactive mini-Spotify preview, Custom CSS editor, `Sync Studio Theme`, `Apply Theme to Spotify`
+- [ ] `ui/src/motion/springs.ts`, `MotionLabView.tsx`, `FpsBadge.tsx`: GPU-composited `framer-motion` springs (`transform`/`opacity`), rolling `requestAnimationFrame` `FpsBadge`, and interactive 120Hz Spring Physics Playground
+- [ ] `ui/src/{main.tsx, App.tsx, lib/tauri.ts}`, `Titlebar.tsx`, `Sidebar.tsx`: Tauri IPC + safe browser fallback, 42px frameless titlebar, 232px sidebar with `layoutId="sidebar-active"`, `AnimatePresence` route transitions
+- [ ] `DashboardView.tsx`, `ExtensionsView.tsx`, `SettingsUpdatesView.tsx`, `ToastStack.tsx`: Bento dashboard + Store warning + Anti-Lag preset, 7 extension cards + sticky Apply bar, GitHub Auto-Updater + SHA-256 backups, and spring toast stack
+
+### D. `v0.2.0` Review Gate & GitHub Release (`reviewer`, `org-build`)
+- [ ] `Set-Location ui; npm.cmd run build`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `.\installer\build-installer.ps1` all exit `0`
+- [ ] `docs/V020_REVIEW.md` signed off (`[ready-for-github-v020]`)
+- [ ] Clean commit on `main`, pushed to `origin main`, and `v0.2.0` GitHub Release published with `dist/Sourcetify-Setup.exe`, `dist/sourcetify-app.exe`, and `dist/SHA256SUMS.txt`

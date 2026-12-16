@@ -1,0 +1,24 @@
+[package]
+name = "sourcetify-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "sourcetify-app"
+path = "src/main.rs"
+
+[dependencies]
+tauri.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+open.workspace = true
+dirs.workspace = true
+sourcetify-patcher.workspace = true
+sourcetify-updater.workspace = true
+
+[build-dependencies]
+tauri-build.workspace = true

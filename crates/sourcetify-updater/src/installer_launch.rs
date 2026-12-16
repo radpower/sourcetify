@@ -1,12 +1,12 @@
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use sourcetify_core::{Result, SourcetifyError};
+use crate::{Result, UpdaterError};
 
 /// Builds the detached installer command passing `--update`.
 pub(crate) fn build_installer_command(installer_path: &Path) -> Result<Command> {
     if !installer_path.is_file() {
-        return Err(SourcetifyError::NotFound(format!(
+        return Err(UpdaterError::NotFound(format!(
             "downloaded installer not found at {}",
             installer_path.display()
         )));
@@ -33,7 +33,7 @@ pub(crate) fn build_installer_command(installer_path: &Path) -> Result<Command> 
 pub fn launch_installer(installer_path: &Path) -> Result<()> {
     let mut cmd = build_installer_command(installer_path)?;
     cmd.spawn().map_err(|err| {
-        SourcetifyError::Io(format!(
+        UpdaterError::Io(format!(
             "failed to launch installer {}: {err}",
             installer_path.display()
         ))
@@ -50,7 +50,7 @@ mod tests {
         let missing = Path::new("nonexistent-sourcetify-installer-12345.exe");
         assert!(matches!(
             build_installer_command(missing),
-            Err(SourcetifyError::NotFound(_))
+            Err(UpdaterError::NotFound(_))
         ));
 
         let temp_dir =

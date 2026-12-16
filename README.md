@@ -3,136 +3,108 @@
 </p>
 
 <p align="center">
-  <strong>A 100% Rust, 120fps GPU-accelerated desktop Spotify client built with <code>iced</code> + <code>wgpu</code> — zero Chromium, zero CEF, zero Electron.</strong>
+  <strong>Sourcetify v0.2.0 — Spicetify-Style Pure-Rust Spotify Patcher &amp; 120Hz Tauri v2 Studio for Windows.</strong>
 </p>
 
 <p align="center">
   <a href="https://github.com/radpower/sourcetify">GitHub Repository</a> ·
   <a href="https://github.com/radpower/sourcetify/releases">Releases (<code>Sourcetify-Setup.exe</code>)</a> ·
   <a href="https://github.com/radpower/sourcetify/issues">Issues</a> ·
-  <a href="docs/LIVE_POC_GUIDE.md">Live PoC Guide</a>
+  <a href="docs/ARCHITECTURE.md">Architecture</a>
 </p>
 
-Sourcetify is an open-source, native desktop client focused on instant responsiveness, low memory overhead, and silky 120Hz UI rendering on Windows 11. Every network call, SQLite query, image decode, and audio operation runs off the UI thread so animations, scrolling, and seekbar updates never drop a frame.
+Sourcetify transforms the official Windows Spotify Desktop client with **6 curated themes**, **Anti-Lag & 120Hz GPU-composited CSS tweaks**, **power extensions**, and **SHA-256 verified backup/restore** — all controlled from a zero-bloat **Tauri v2 + React + Tailwind v4 Studio** powered by a pure-Rust `.spa` patcher (`sourcetify-patcher`).
+
+> **Looking for the standalone `iced` + `wgpu` native Rust client (`v0.1.0`)?**
+> The original standalone `iced` client is archived on the [`legacy-native-client`](https://github.com/radpower/sourcetify/tree/legacy-native-client) branch and the [`v0.1.0` release](https://github.com/radpower/sourcetify/releases/tag/v0.1.0). In **v0.2.0**, Sourcetify pivoted to patching the official Spotify Desktop client so you keep official audio playback, Lossless/Very High quality, Spotify Connect, and hardware media keys with zero PlayPlay DRM friction and no Spotify Developer App setup.
 
 ---
 
-## Mission & Architecture
+## Key Features (v0.2.0)
 
-Most desktop streaming clients embed a full web browser (Chromium/CEF), consuming hundreds of megabytes of RAM at idle and struggling with input latency or high-refresh-rate rendering. Sourcetify replaces the browser stack entirely with a pure-Rust architecture:
+### 1. Pure-Rust Spicetify-Style Patcher (`crates/sourcetify-patcher`)
+- **Auto-Detection & Sandbox Guard**: Automatically discovers official Spotify Desktop installations (`%APPDATA%\Spotify`, `%LOCALAPPDATA%\Spotify`, `%LOCALAPPDATA%\Programs\Spotify`, Windows Uninstall Registry, or a user-specified custom path) and detects unsupported Microsoft Store sandbox installs (`WindowsApps\SpotifyAB.*`) with a 1-click link to the official installer.
+- **SHA-256 Verified Backup & Restore**: Backs up stock `Apps\xpui.spa` and `prefs` into `%LOCALAPPDATA%\Sourcetify\backups\` with SHA-256 verification and provides 1-click **Restore Stock** to revert byte-for-byte at any time.
+- **Idempotent `.spa` Archive Injection**: Safely patches `Apps\xpui.spa` via pure-Rust `zip` handling, injecting `sourcetify/theme.css`, `sourcetify/perf.css`, and `sourcetify/extensions.js` between `<!-- sourcetify:start --> ... <!-- sourcetify:end -->` markers in `index.html`, plus enabling `app.enable-developer-mode=true` in `prefs`.
+- **Auto-Repatch Detection**: Compares `xpui.spa` SHA-256 hashes to surface `Stock`, `Patched`, or `NeedsRepatch` after official Spotify client updates.
 
-- **120fps GPU-Accelerated UI**: Built on [`iced`](https://iced.rs/) (`0.14`) with the `wgpu` backend, targeting a strict **<= 8.33 ms** frame budget (`120fps`) and **<= 80 MB** idle RAM.
-- **Non-Blocking Core**: Strict separation between the synchronous render loop and background Tokio tasks via `UiCommand` and `CoreEvent` channels.
-- **Local-First Library & Artwork Cache**: Embedded SQLite (`rusqlite` with WAL mode) and bounded in-memory LRU + disk artwork caching for sub-millisecond filtering across 10,000+ track playlists.
-- **Modular Workspace**:
-  - `crates/sourcetify-core` — Shared domain models, errors, commands/events, and async traits
-  - `crates/sourcetify-auth` — OAuth 2.0 Authorization Code + PKCE (`S256`) and local loopback callback server
-  - `crates/sourcetify-api` — Async Spotify Web API client with `429 Retry-After` backoff and `401` token refresh
-  - `crates/sourcetify-audio` — Non-blocking playback engine, 120fps seekbar clock interpolation, Spotify Connect backend, and optional `librespot` adapter
-  - `crates/sourcetify-cache` — SQLite store, artwork LRU/disk cache, off-thread dominant-color extractor, and user settings
-  - `crates/sourcetify-ui` — Design tokens, 6 WCAG-AA themes, 120Hz spring engine, and `iced 0.14` views
-  - `crates/sourcetify-updater` — GitHub Releases SemVer auto-updater with SHA-256 verification
-  - `crates/sourcetify-installer` — Standalone per-user Windows installer (`Sourcetify-Setup.exe`)
-  - `crates/sourcetify-app` — Desktop application entrypoint, SMTC media keys, and runtime wiring
+### 2. Anti-Lag, 120Hz Motion & 6 Curated Themes
+- **6 Built-In Themes** (previewed live in `LiveSpotifyPreview` and injected into Spotify):
+  - `noir-emerald` — Deep obsidian canvas with vibrant emerald-mint accents
+  - `amoled-pitch` — True `#000000` OLED surface with high-contrast green
+  - `midnight-violet` — Deep indigo-slate with electric violet & mint highlights
+  - `nord-frost` — Arctic slate-blue with frost cyan accents
+  - `sunset-ember` — Warm charcoal with amber & coral highlights
+  - `daylight-crisp` — Clean high-contrast light mode
+  - Plus **Custom CSS** injection and **Sync Studio Theme** toggle.
+- **7 Anti-Lag & Power Extensions**:
+  - `anti-lag-canvas` — GPU layer promotion & paint containment for smoother scrolling
+  - `gpu-120hz-motion` — Hardware-composited `transform`/`opacity` transitions
+  - `clean-bloat` — Hides distracting upsells, promos, and visual clutter
+  - `compact-sidebar` — Tighter library density for larger playlists
+  - `power-shortcuts` — Enhanced keyboard navigation inside Spotify
+  - `lyrics-focus` — Distraction-free typography & spacing for Lyrics view
+  - `dev-tools` — Developer mode & DOM inspection hooks
+- **3 Motion Profiles**: `snappy-120hz`, `silky-spring`, and `instant` (plus `reduced_motion` support).
 
-For deeper technical details, see:
+### 3. Superino-Grade Tauri v2 Studio (`ui/` + `src-tauri/`)
+- **Sharp Obsidian Design System**: `#000000` canvas, `#050505` sidebar, `#0a0a0a` cards, `#7fe3c4` mint accent, and bundled `@fontsource-variable/space-grotesk`, `@fontsource-variable/geist`, and `@fontsource-variable/geist-mono` typography.
+- **120Hz `framer-motion` Physics & Live `FpsBadge`**: GPU-composited springs (`transform` / `opacity` only), an interactive **120Hz Motion Lab**, and an optional live `requestAnimationFrame` FPS & frame-time (`ms`) HUD pill.
+- **Frameless Windows 11 Titlebar**: Custom window controls (`minimize`, `maximize`, `close`, drag region) and responsive Bento workspace (`Dashboard`, `Themes`, `Extensions`, `120Hz Motion`, `Updates & Settings`).
+
+### 4. Windows Installer & GitHub Auto-Updater
+- **`Sourcetify-Setup.exe` (`crates/sourcetify-installer`)**: Per-user installation into `%LOCALAPPDATA%\Programs\Sourcetify` (zero UAC prompt), Start Menu & Desktop shortcuts, Windows Add/Remove Programs uninstaller, and `--silent`, `--update`, and `--uninstall` CLI modes. An Inno Setup 6 script is also provided at [`installer/sourcetify.iss`](installer/sourcetify.iss).
+- **GitHub Auto-Updater (`crates/sourcetify-updater`)**: Non-blocking release checks against [`radpower/sourcetify/releases`](https://github.com/radpower/sourcetify/releases), streaming download progress, SHA-256 verification, and 1-click **Install & Restart** (`--update`).
+
+---
+
+## Workspace Layout
+
+- `crates/sourcetify-patcher` — Spotify Desktop auto-detection, Microsoft Store check, SHA-256 backup/restore, `xpui.spa` ZIP patcher, `prefs` editor, theme/extension CSS/JS catalog, and `config.json` persistence
+- `crates/sourcetify-updater` — Standalone GitHub Releases SemVer checker, downloader, SHA-256 verifier, and `--update` installer launcher
+- `crates/sourcetify-installer` — Standalone per-user Windows installer (`Sourcetify-Setup.exe`)
+- `src-tauri` (`sourcetify-app`) — Tauri v2 desktop host and async IPC command layer
+- `ui/` — React 19 + TypeScript + Vite + Tailwind CSS v4 + Framer Motion Studio frontend
+
+For technical details, see:
 - [Architecture](docs/ARCHITECTURE.md)
-- [Performance Budget](docs/PERFORMANCE_BUDGET.md)
-- [Live PoC Guide](docs/LIVE_POC_GUIDE.md)
-- [Roadmap](docs/ROADMAP.md)
 - [Phase Plan & Checklist](docs/PHASES.md)
 - [Release Checklist](docs/RELEASE_CHECKLIST.md)
-- [Design System & UI Specs](docs/design/01-tokens-and-theme.md)
 
 ---
 
-## Desktop Features, Themes & Keyboard Shortcuts
+## Installation (Windows 11)
 
-- **6 WCAG-AA Verified Themes (`ObsidianEmerald` to `DaylightCrisp`)**: Switch live in **Settings -> Display & Themes** or `Ctrl+K` between **Obsidian Emerald** (default), **AMOLED Pitch**, **Midnight Violet**, **Nord Frost**, **Sunset Ember**, and **Daylight Crisp** (high-contrast light mode), all tested to `>= 4.5:1` WCAG AA contrast.
-- **120Hz Spring Motion Engine**: Sub-stepped `240Hz` spring physics (`UiAnimations`) drive sidebar collapse, queue drawer slides, modal entrances, route transitions, toast slides, and tactile play-button pulses at locked 120fps — automatically settling to **0% idle CPU/GPU** when animations complete (`reduced_motion` supported).
-- **Windows 11 SMTC & Hardware Media Keys**: Integrates with Windows System Media Transport Controls (`souvlaki`) so hardware media keys (Play/Pause, Next, Previous, Stop, Seek) and the Windows volume/media flyout stay synchronized with playback.
-- **10,000-Track Offline 120fps Stress Demo**: Test `O(visible)` virtualized playlist scrolling, `< 1 ms` local SQLite search, and 120fps locally-interpolated seekbar playback immediately from the Home screen, top bar, or `Ctrl+K` Command Palette — no Spotify login required.
-- **GitHub Auto-Updater**: Checks [`radpower/sourcetify/releases`](https://github.com/radpower/sourcetify/releases) non-blockingly on startup or from **Settings -> Updates**, verifies SHA-256 checksums, streams download progress, and launches `--update` for seamless in-place upgrades.
-- **Keyboard-First Workflow**:
-  - `Ctrl+K` — Command Palette (navigation, theme switching, **Check for Updates**, **Load 10,000-Track Stress Demo**, **Toggle FPS / Frame-Time HUD**, playback, settings)
-  - `Ctrl+L` or `/` — Jump to & focus Search
-  - `Ctrl+F` — Focus inline filter inside the current playlist/album
-  - `Ctrl+B` — Toggle left Library sidebar
-  - `Ctrl+J` / `Ctrl+Shift+Q` — Toggle Queue drawer (`Ctrl+Shift+L` for Lyrics)
-  - `F1` / `Ctrl+/` / `?` — Open full Keyboard Shortcuts cheat sheet
-
----
-
-## Installation & Updates (Windows 11)
-
-- **Recommended (`Sourcetify-Setup.exe`)**: Download `Sourcetify-Setup.exe` from [GitHub Releases](https://github.com/radpower/sourcetify/releases) and run it. It installs **per-user** into `%LOCALAPPDATA%\Programs\Sourcetify` (zero UAC prompt), creates Start Menu and Desktop shortcuts, registers an uninstaller in Windows Add/Remove Programs, and supports `--silent`, `--update`, and `--uninstall`.
-- **Portable Binary**: Download standalone `sourcetify-app.exe` and verify against `SHA256SUMS.txt`.
-- **In-App Updates**: Open **Settings -> Updates** (or click the top-bar `Update vX.Y.Z` pill when available) to inspect release notes, download with SHA-256 verification, and **Install & Restart**.
-
----
-
-## Requirements
-
-- **Spotify Premium Account**: Required by both Spotify's Connect Web API playback endpoints and native `librespot` streaming. Free-tier Spotify accounts cannot use Sourcetify for playback.
-- **Your Own Spotify Developer App (BYOA)**: Sourcetify ships **no embedded Client ID or Client Secret** (see setup below).
-- **OS & Toolchain (Development Builds)**: Windows 11 (MSVC) with Rust (`edition = "2024"`).
-
----
-
-## BYOA Spotify Developer Setup
-
-Sourcetify uses a **Bring Your Own App (BYOA)** model with **OAuth 2.0 Authorization Code + PKCE (`S256`)** and cryptographic CSRF `state` verification. Your credentials and tokens never leave your machine except when talking directly to Spotify's official auth and API endpoints.
-
-1. Open the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and sign in with your Spotify account.
-2. Click **Create app**.
-3. Fill in an **App name** (e.g., `Sourcetify Local`) and **App description**.
-4. Under **Redirect URIs**, add this exact URI and click **Add**:
-   ```text
-   http://127.0.0.1:8888/callback
-   ```
-   > **Important:** Use `127.0.0.1` (not `localhost`) and port `8888` to match Sourcetify's local loopback callback listener.
-5. Check **Web API** under APIs used, accept the terms, and click **Save**.
-6. Open your new app's **Settings** and copy the **Client ID** (no Client Secret is needed for PKCE).
-7. Launch Sourcetify, paste your **Client ID** into the BYOA Setup Wizard, and complete sign-in in your browser. Sourcetify listens momentarily on `http://127.0.0.1:8888/callback` to receive the authorization code and exchange it for tokens.
-
----
-
-## Honest Audio Quality & Playback Notes
-
-We want to be completely transparent about what open-source Spotify playback can and cannot do today:
-
-- **Native Playback via `librespot` (`320 kbps Ogg Vorbis`)**:
-  When built with the optional `native-librespot` feature, Sourcetify streams audio directly to your local output device (e.g., WASAPI on Windows) at up to **320 kbps Ogg Vorbis** — matching Spotify's "Very High" compressed tier.
-- **Lossless FLAC & PlayPlay DRM Limitation**:
-  Spotify's Lossless FLAC streams — as well as certain newer audio keys on specific accounts or tracks — are protected by Spotify's proprietary **PlayPlay DRM**. Open-source `librespot` cannot decrypt PlayPlay-protected streams without proprietary keys, and Sourcetify does not attempt to bypass DRM.
-- **Automatic Spotify Connect Fallback**:
-  If native playback encounters a DRM-gated track (`AudioKeyDrmBlocked`), or whenever you prefer remote playback, Sourcetify cleanly falls back to **Spotify Connect** via the Web API. You retain full 120fps browsing, search, queue management, and playback controls targeting any active Spotify Connect device (such as the official desktop/mobile client, smart speaker, or receiver).
+1. Ensure the **official Spotify Desktop** client (not the Microsoft Store version) is installed.
+2. Download **`Sourcetify-Setup.exe`** from [GitHub Releases](https://github.com/radpower/sourcetify/releases) (or download standalone `sourcetify-app.exe` and verify against `SHA256SUMS.txt`).
+3. Run `Sourcetify-Setup.exe` — installs per-user into `%LOCALAPPDATA%\Programs\Sourcetify` with zero administrator prompts.
+4. Open **Sourcetify**, select your preferred theme and Anti-Lag tweaks, and click **Apply Patch to Spotify**.
 
 ---
 
 ## Building, Testing & CI (Windows PowerShell)
 
-> **Note:** The optional `native-librespot` feature is disabled by default (`default = []`) so Windows MSVC builds compile quickly without extra native toolchain dependencies; see [docs/LIVE_POC_GUIDE.md](docs/LIVE_POC_GUIDE.md) for `--features native-librespot` details.
-
-If `cargo` is not on your default `PATH`, prepend `%USERPROFILE%\.cargo\bin` first:
+In Windows PowerShell 5.1, use `;` (not `&&`) and `npm.cmd` (avoiding ExecutionPolicy blocks on `npm.ps1`):
 
 ```powershell
 $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
 
-# Format, lint, and run all workspace tests (mirrors .github/workflows/ci.yml on windows-latest)
+# 1. Build the React + Tailwind v4 Studio frontend
+Set-Location ui
+npm.cmd ci
+npm.cmd run build
+Set-Location ..
+
+# 2. Format, lint, and test all Rust crates
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 
-# Build and run the optimized release binary (recommended for 120fps profiling)
-cargo build --release -p sourcetify-app
-cargo run --release -p sourcetify-app
-
-# Build Sourcetify-Setup.exe + portable binary + SHA256SUMS.txt into dist\
+# 3. Build sourcetify-app.exe + Sourcetify-Setup.exe + SHA256SUMS.txt into dist\
 powershell -ExecutionPolicy Bypass -File .\installer\build-installer.ps1
 ```
 
-An Inno Setup 6 script is also provided at [`installer/sourcetify.iss`](installer/sourcetify.iss) (`iscc .\installer\sourcetify.iss`). GitHub Actions (`.github/workflows/ci.yml` and `.github/workflows/release.yml`) verifies formatting, strict clippy (`-D warnings`), workspace tests, and Windows release artifacts.
+GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml) and [`.github/workflows/release.yml`](.github/workflows/release.yml)) verifies the Node 22 frontend build, `rustfmt`, `clippy -D warnings`, Rust workspace tests, and Windows release packaging on every push, pull request, and `v*.*.*` tag.
 
 ---
 

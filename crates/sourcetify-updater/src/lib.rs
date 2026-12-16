@@ -12,11 +12,11 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use reqwest::Client;
+use reqwest::Url;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use sourcetify_core::models::UpdateInfo;
-use sourcetify_core::{Result, SourcetifyError};
+use thiserror::Error;
 use tokio::io::AsyncWriteExt as _;
-use url::Url;
 
 pub use github::{
     DEFAULT_GITHUB_API_BASE, DEFAULT_GITHUB_REPO, GitHubAsset, GitHubRelease, check_latest_release,
@@ -25,12 +25,86 @@ pub use github::{
 pub use installer_launch::launch_installer;
 pub use semver::{SemVer, is_newer};
 
+/// Crate-wide result alias using [`UpdaterError`].
+pub type Result<T> = std::result::Result<T, UpdaterError>;
+
+/// Errors returned by the standalone `sourcetify-updater` crate.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum UpdaterError {
+    #[error("Updater configuration error: {0}")]
+    Config(String),
+
+    #[error("Network request failed: {0}")]
+    Network(String),
+
+    #[error("GitHub API error (HTTP {status}): {message}")]
+    Api { status: u16, message: String },
+
+    #[error("Serialization error: {0}")]
+    Serialization(String),
+
+    #[error("Resource not found: {0}")]
+    NotFound(String),
+
+    #[error("Operation cancelled or timed out: {0}")]
+    CancelledOrTimeout(String),
+
+    #[error("I/O error: {0}")]
+    Io(String),
+
+    #[error("Internal updater error: {0}")]
+    Internal(String),
+}
+
+impl From<std::io::Error> for UpdaterError {
+    fn from(err: std::io::Error) -> Self {
+        Self::Io(err.to_string())
+    }
+}
+
+/// Metadata for an available Sourcetify GitHub Release update.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateInfo {
+    pub version: String,
+    pub tag_name: String,
+    pub title: String,
+    pub release_notes: String,
+    pub asset_name: String,
+    pub download_url: String,
+    pub asset_size_bytes: u64,
+    #[serde(default)]
+    pub sha256: Option<String>,
+    pub html_url: String,
+}
+
+/// Lifecycle state of the built-in GitHub auto-updater.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "data", rename_all = "snake_case")]
+pub enum UpdateStatus {
+    #[default]
+    Idle,
+    Checking,
+    UpToDate {
+        checked_at_epoch_secs: u64,
+    },
+    Available(UpdateInfo),
+    Downloading {
+        info: UpdateInfo,
+        progress_percent: u8,
+    },
+    ReadyToInstall {
+        info: UpdateInfo,
+        installer_path: String,
+    },
+    Error(String),
+}
+
 const DOWNLOAD_TIMEOUT_SECS: u64 = 120;
 
 fn sanitize_asset_filename(asset_name: &str) -> Result<String> {
     let trimmed = asset_name.trim();
     if trimmed.is_empty() || trimmed.contains(['/', '\\']) || trimmed == "." || trimmed == ".." {
-        return Err(SourcetifyError::Config(format!(
+        return Err(UpdaterError::Config(format!(
             "invalid update asset filename '{asset_name}'"
         )));
     }
@@ -61,7 +135,7 @@ pub fn compute_sha256_hex(path: &Path) -> Result<String> {
 pub fn verify_sha256(path: &Path, expected_hex: &str) -> Result<bool> {
     let expected = expected_hex.trim();
     if expected.len() != 64 || !expected.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(SourcetifyError::Config(format!(
+        return Err(UpdaterError::Config(format!(
             "invalid expected SHA-256 digest '{expected_hex}'"
         )));
     }
@@ -77,9 +151,9 @@ pub async fn download_update(
     on_progress: impl Fn(u8),
 ) -> Result<PathBuf> {
     let parsed_url = Url::parse(&info.download_url)
-        .map_err(|err| SourcetifyError::Config(format!("invalid download URL: {err}")))?;
+        .map_err(|err| UpdaterError::Config(format!("invalid download URL: {err}")))?;
     if !matches!(parsed_url.scheme(), "http" | "https") {
-        return Err(SourcetifyError::Config(format!(
+        return Err(UpdaterError::Config(format!(
             "unsupported download URL scheme '{}'",
             parsed_url.scheme()
         )));
@@ -95,19 +169,19 @@ pub async fn download_update(
         .timeout(Duration::from_secs(DOWNLOAD_TIMEOUT_SECS))
         .user_agent(format!("Sourcetify/{}", info.version))
         .build()
-        .map_err(|err| SourcetifyError::Network(err.to_string()))?;
+        .map_err(|err| UpdaterError::Network(err.to_string()))?;
 
     let mut resp = client.get(parsed_url).send().await.map_err(|err| {
         if err.is_timeout() {
-            SourcetifyError::CancelledOrTimeout(err.to_string())
+            UpdaterError::CancelledOrTimeout(err.to_string())
         } else {
-            SourcetifyError::Network(err.to_string())
+            UpdaterError::Network(err.to_string())
         }
     })?;
 
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
-        return Err(SourcetifyError::Api {
+        return Err(UpdaterError::Api {
             status: code,
             message: format!("update download failed with HTTP {code}"),
         });
@@ -122,9 +196,9 @@ pub async fn download_update(
     let stream_res: Result<()> = async {
         while let Some(chunk) = resp.chunk().await.map_err(|err| {
             if err.is_timeout() {
-                SourcetifyError::CancelledOrTimeout(err.to_string())
+                UpdaterError::CancelledOrTimeout(err.to_string())
             } else {
-                SourcetifyError::Network(err.to_string())
+                UpdaterError::Network(err.to_string())
             }
         })? {
             file.write_all(&chunk).await?;
@@ -155,11 +229,11 @@ pub async fn download_update(
         let matches =
             tokio::task::spawn_blocking(move || verify_sha256(&part_clone, &expected_owned))
                 .await
-                .map_err(|err| SourcetifyError::Internal(err.to_string()))??;
+                .map_err(|err| UpdaterError::Internal(err.to_string()))??;
 
         if !matches {
             let _ = tokio::fs::remove_file(&part_path).await;
-            return Err(SourcetifyError::Network(
+            return Err(UpdaterError::Network(
                 "downloaded update failed SHA-256 integrity verification".into(),
             ));
         }
@@ -178,7 +252,6 @@ pub async fn download_update(
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use sourcetify_core::models::UpdateStatus;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
 
@@ -322,7 +395,7 @@ mod tests {
         let err = download_update(&bad_info, &dl_dir, |_| {})
             .await
             .expect_err("bad sha must fail");
-        assert!(matches!(err, SourcetifyError::Network(_)));
+        assert!(matches!(err, UpdaterError::Network(_)));
         assert!(!dl_dir.join("Sourcetify-Setup.exe.part").exists());
 
         let _ = std::fs::remove_dir_all(&temp_dir);

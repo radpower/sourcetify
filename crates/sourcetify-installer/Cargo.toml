@@ -3,7 +3,7 @@ name = "sourcetify-installer"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Per-user standalone Windows installer, updater, and uninstaller for Sourcetify"
+description = "Per-user standalone Windows installer, updater, and uninstaller for Sourcetify — Spotify Theme, Extension & 120Hz Performance Studio"
 
 [[bin]]
 name = "Sourcetify-Setup"

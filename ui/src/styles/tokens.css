@@ -1,0 +1,194 @@
+@import "@fontsource-variable/space-grotesk";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+:root,
+[data-theme="noir-emerald"] {
+  color-scheme: dark;
+
+  /* Superino Obsidian Surface Hierarchy */
+  --canvas: #000000;
+  --panel: #050505;
+  --surface: #0a0a0a;
+  --raised: #171717;
+  --hover: #1f1f1f;
+  --scrim: rgba(0, 0, 0, 0.72);
+
+  /* Hairlines */
+  --line: rgba(255, 255, 255, 0.07);
+  --line-strong: rgba(255, 255, 255, 0.14);
+
+  /* Typography Ink */
+  --fg: #f4f4f4;
+  --muted: #a3a3a3;
+  --faint: #737373;
+
+  /* Mint Emerald Accent & Semantics */
+  --accent: #7fe3c4;
+  --accent-hover: #9bedd3;
+  --accent-pressed: #5cd4b0;
+  --accent-soft: rgba(127, 227, 196, 0.12);
+  --on-accent: #04150f;
+
+  --good: #7fe3c4;
+  --good-soft: rgba(127, 227, 196, 0.12);
+  --warn: #f2c477;
+  --warn-soft: rgba(242, 196, 119, 0.12);
+  --bad: #f08a8f;
+  --bad-soft: rgba(240, 138, 143, 0.12);
+
+  /* Bundled Variable Fonts */
+  --font-sans: "Space Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-brand: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+}
+
+[data-theme="amoled-pitch"] {
+  color-scheme: dark;
+  --canvas: #000000;
+  --panel: #020202;
+  --surface: #060606;
+  --raised: #121212;
+  --hover: #1a1a1a;
+  --scrim: rgba(0, 0, 0, 0.8);
+
+  --line: rgba(255, 255, 255, 0.07);
+  --line-strong: rgba(255, 255, 255, 0.15);
+
+  --fg: #f8faf9;
+  --muted: #a1a8a4;
+  --faint: #6f7672;
+
+  --accent: #1ed760;
+  --accent-hover: #3be477;
+  --accent-pressed: #16b950;
+  --accent-soft: rgba(30, 215, 96, 0.13);
+  --on-accent: #031509;
+
+  --good: #1ed760;
+  --good-soft: rgba(30, 215, 96, 0.13);
+  --warn: #f5c36c;
+  --warn-soft: rgba(245, 195, 108, 0.12);
+  --bad: #f27c84;
+  --bad-soft: rgba(242, 124, 132, 0.12);
+}
+
+[data-theme="midnight-violet"] {
+  color-scheme: dark;
+  --canvas: #05040b;
+  --panel: #0a0814;
+  --surface: #100d1f;
+  --raised: #1a1630;
+  --hover: #231e40;
+  --scrim: rgba(4, 3, 10, 0.76);
+
+  --line: rgba(214, 204, 255, 0.08);
+  --line-strong: rgba(214, 204, 255, 0.16);
+
+  --fg: #f4f2ff;
+  --muted: #aca6c9;
+  --faint: #777196;
+
+  --accent: #b79cff;
+  --accent-hover: #cab5ff;
+  --accent-pressed: #9b7bf7;
+  --accent-soft: rgba(183, 156, 255, 0.14);
+  --on-accent: #0d0720;
+
+  --good: #7ee4c5;
+  --good-soft: rgba(126, 228, 197, 0.12);
+  --warn: #f4c67a;
+  --warn-soft: rgba(244, 198, 122, 0.12);
+  --bad: #f28895;
+  --bad-soft: rgba(242, 136, 149, 0.12);
+}
+
+[data-theme="nord-frost"] {
+  color-scheme: dark;
+  --canvas: #070b10;
+  --panel: #0c121a;
+  --surface: #121a24;
+  --raised: #1b2634;
+  --hover: #223041;
+  --scrim: rgba(5, 9, 14, 0.74);
+
+  --line: rgba(216, 232, 248, 0.08);
+  --line-strong: rgba(216, 232, 248, 0.16);
+
+  --fg: #eef4fa;
+  --muted: #9eb1c4;
+  --faint: #6c8094;
+
+  --accent: #7cd8e6;
+  --accent-hover: #9ae2ed;
+  --accent-pressed: #5cc3d3;
+  --accent-soft: rgba(124, 216, 230, 0.13);
+  --on-accent: #04151a;
+
+  --good: #86e0be;
+  --good-soft: rgba(134, 224, 190, 0.13);
+  --warn: #eec47a;
+  --warn-soft: rgba(238, 196, 122, 0.12);
+  --bad: #ee8890;
+  --bad-soft: rgba(238, 136, 144, 0.12);
+}
+
+[data-theme="sunset-ember"] {
+  color-scheme: dark;
+  --canvas: #0a0605;
+  --panel: #110b08;
+  --surface: #18100c;
+  --raised: #241913;
+  --hover: #2f2119;
+  --scrim: rgba(10, 6, 4, 0.76);
+
+  --line: rgba(255, 224, 200, 0.08);
+  --line-strong: rgba(255, 224, 200, 0.16);
+
+  --fg: #faf2ec;
+  --muted: #bfa99b;
+  --faint: #867164;
+
+  --accent: #f4a46c;
+  --accent-hover: #f7b98d;
+  --accent-pressed: #e08a50;
+  --accent-soft: rgba(244, 164, 108, 0.14);
+  --on-accent: #1d0c04;
+
+  --good: #7fe3c4;
+  --good-soft: rgba(127, 227, 196, 0.12);
+  --warn: #f4cb77;
+  --warn-soft: rgba(244, 203, 119, 0.12);
+  --bad: #f08383;
+  --bad-soft: rgba(240, 131, 131, 0.12);
+}
+
+[data-theme="daylight-crisp"] {
+  color-scheme: light;
+  --canvas: #f3f5f7;
+  --panel: #eaedf0;
+  --surface: #ffffff;
+  --raised: #e3e7ec;
+  --hover: #d8dee5;
+  --scrim: rgba(15, 23, 32, 0.42);
+
+  --line: rgba(15, 23, 32, 0.09);
+  --line-strong: rgba(15, 23, 32, 0.18);
+
+  --fg: #0e141b;
+  --muted: #4b5563;
+  --faint: #6b7280;
+
+  --accent: #0b8a5f;
+  --accent-hover: #0d9f6e;
+  --accent-pressed: #08704d;
+  --accent-soft: rgba(11, 138, 95, 0.11);
+  --on-accent: #ffffff;
+
+  --good: #0b8a5f;
+  --good-soft: rgba(11, 138, 95, 0.11);
+  --warn: #b2640c;
+  --warn-soft: rgba(178, 100, 12, 0.11);
+  --bad: #c43741;
+  --bad-soft: rgba(196, 55, 65, 0.11);
+}

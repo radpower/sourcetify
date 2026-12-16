@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="20" y1="16" x2="236" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#141A24"/>
+      <stop offset="100%" stop-color="#050505"/>
+    </linearGradient>
+    <linearGradient id="ringGrad" x1="48" y1="42" x2="208" y2="214" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9BEDD3"/>
+      <stop offset="55%" stop-color="#7FE3C4"/>
+      <stop offset="100%" stop-color="#38C89B"/>
+    </linearGradient>
+    <linearGradient id="waveGrad" x1="92" y1="92" x2="168" y2="166" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#BAF5E3"/>
+      <stop offset="100%" stop-color="#7FE3C4"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="232" height="232" rx="54" fill="url(#bgGrad)"/>
+  <rect x="13.5" y="13.5" width="229" height="229" rx="52.5" stroke="#7FE3C4" stroke-opacity="0.28" stroke-width="3"/>
+  <path
+    d="M 97 202 A 80 80 0 1 1 159 202 L 149 180 A 56 56 0 1 0 107 180 Z"
+    fill="url(#ringGrad)"
+  />
+  <path d="M 94 111 Q 130 92 165 115" stroke="url(#waveGrad)" stroke-width="12.5" stroke-linecap="round"/>
+  <path d="M 101 136 Q 130 121 158 139" stroke="url(#waveGrad)" stroke-width="11" stroke-linecap="round"/>
+  <path d="M 108 160 Q 130 149 151 162" stroke="url(#waveGrad)" stroke-width="9.5" stroke-linecap="round"/>
+</svg>

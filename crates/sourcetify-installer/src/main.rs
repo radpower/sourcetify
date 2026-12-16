@@ -5,7 +5,9 @@ mod windows_install;
 use std::io::{self, Write};
 use std::path::PathBuf;
 
-use windows_install::{APP_NAME, InstallPaths, PayloadSource, install, launch_detached, uninstall};
+use windows_install::{
+    APP_NAME, APP_TAGLINE, InstallPaths, PayloadSource, install, launch_detached, uninstall,
+};
 
 /// Operating mode selected via CLI flags.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,7 +72,7 @@ where
 
 fn print_help() {
     println!(
-        "{APP_NAME} Windows Installer v{}\n\
+        "{APP_TAGLINE} (v{})\n\
          \n\
          USAGE:\n\
          \tSourcetify-Setup.exe [OPTIONS]\n\
@@ -155,7 +157,7 @@ fn run() -> Result<(), String> {
                 .map_err(|err| format!("Failed locating application payload: {err}"))?;
 
             if !cli.silent {
-                println!("{APP_NAME} Setup v{}", env!("CARGO_PKG_VERSION"));
+                println!("{APP_TAGLINE} — Setup v{}", env!("CARGO_PKG_VERSION"));
                 println!("Install location : {}", paths.install_dir.display());
                 println!("Start Menu       : {}", paths.start_menu_shortcut.display());
                 println!("Desktop shortcut : {}", paths.desktop_shortcut.display());

@@ -1,11 +1,12 @@
-; Sourcetify Inno Setup 6 Script
+; Sourcetify Inno Setup 6 Script (v0.2.0)
+; Sourcetify — Spicetify-Style Rust Patcher & Studio
 ; Per-user installation into %LOCALAPPDATA%\Programs\Sourcetify (no UAC prompt required).
 ;
 ; Build example from repository root (PowerShell):
-;   iscc /DMyAppVersion=0.1.0 .\installer\sourcetify.iss
+;   iscc /DMyAppVersion=0.2.0 .\installer\sourcetify.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.1.0"
+  #define MyAppVersion "0.2.0"
 #endif
 
 #ifndef MyExePath
@@ -64,9 +65,9 @@ Source: "..\LICENSE-MIT"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE-APACHE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\sourcetify.ico"; Comment: "100% Rust 120fps Spotify Desktop Client"
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\sourcetify.ico"; Comment: "Sourcetify — Spicetify-Style Rust Patcher & Studio"
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"; IconFilename: "{app}\sourcetify.ico"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\sourcetify.ico"; Tasks: desktopicon; Comment: "100% Rust 120fps Spotify Desktop Client"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\sourcetify.ico"; Tasks: desktopicon; Comment: "Sourcetify — Spicetify-Style Rust Patcher & Studio"
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent

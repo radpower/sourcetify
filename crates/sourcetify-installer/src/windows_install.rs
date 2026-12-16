@@ -9,6 +9,9 @@ use std::time::{Duration, Instant};
 /// Application display name used in shortcuts and Windows Add/Remove Programs.
 pub const APP_NAME: &str = "Sourcetify";
 
+/// Product tagline shown in installer banner and shortcut descriptions.
+pub const APP_TAGLINE: &str = "Sourcetify — Spotify Theme, Extension & 120Hz Performance Studio";
+
 /// Publisher metadata written to the Windows Uninstall registry key.
 pub const APP_PUBLISHER: &str = "radpower";
 
@@ -547,7 +550,7 @@ fn create_shortcuts(paths: &InstallPaths, icon_target: &Path) -> io::Result<()> 
             "",
             icon_target,
             &paths.install_dir,
-            "100% Rust 120fps Spotify Desktop Client",
+            APP_TAGLINE,
         ),
         build_shortcut_ps_script(
             &paths.start_menu_uninstall_shortcut,
@@ -563,7 +566,7 @@ fn create_shortcuts(paths: &InstallPaths, icon_target: &Path) -> io::Result<()> 
             "",
             icon_target,
             &paths.install_dir,
-            "100% Rust 120fps Spotify Desktop Client",
+            APP_TAGLINE,
         ),
     ];
 

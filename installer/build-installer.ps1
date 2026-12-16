@@ -1,4 +1,4 @@
-# Build Sourcetify release binary + standalone per-user Windows installer into dist\
+# Build Sourcetify v0.2.0 frontend + Tauri release binary + standalone Windows installer into dist\
 # PowerShell 5.1 compatible.
 
 $ErrorActionPreference = 'Stop'
@@ -17,7 +17,31 @@ try {
         throw "Missing application icon at '$icoPath'. Ensure assets/logo/sourcetify.ico exists before building."
     }
 
-    Write-Host '==> Building sourcetify-app (release)...' -ForegroundColor Cyan
+    $uiDir = Join-Path $repoRoot 'ui'
+    if (-not (Test-Path $uiDir)) {
+        throw "Missing frontend directory at '$uiDir'."
+    }
+
+    Write-Host '==> Building React + Tailwind v4 frontend (ui/)...' -ForegroundColor Cyan
+    Push-Location $uiDir
+    try {
+        if (-not (Test-Path (Join-Path $uiDir 'node_modules'))) {
+            Write-Host '    node_modules missing; running npm.cmd ci...' -ForegroundColor DarkCyan
+            npm.cmd ci
+            if ($LASTEXITCODE -ne 0) {
+                throw "npm.cmd ci failed with exit code $LASTEXITCODE"
+            }
+        }
+        npm.cmd run build
+        if ($LASTEXITCODE -ne 0) {
+            throw "npm.cmd run build failed with exit code $LASTEXITCODE"
+        }
+    }
+    finally {
+        Pop-Location
+    }
+
+    Write-Host '==> Building sourcetify-app (Tauri v2 release)...' -ForegroundColor Cyan
     cargo build --release -p sourcetify-app
     if ($LASTEXITCODE -ne 0) {
         throw "cargo build --release -p sourcetify-app failed with exit code $LASTEXITCODE"

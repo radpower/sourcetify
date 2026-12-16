@@ -1,7 +1,7 @@
 use std::cmp::Ordering;
 use std::fmt;
 
-use sourcetify_core::{Result, SourcetifyError};
+use crate::{Result, UpdaterError};
 
 /// Parsed Semantic Version (`major.minor.patch` with optional `-prerelease`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,7 +27,7 @@ impl SemVer {
         let (core, pre) = match without_build.split_once('-') {
             Some((core, pre)) => {
                 if pre.is_empty() || pre.split('.').any(str::is_empty) {
-                    return Err(SourcetifyError::Config(format!(
+                    return Err(UpdaterError::Config(format!(
                         "invalid SemVer prerelease in '{raw}'"
                     )));
                 }
@@ -38,19 +38,19 @@ impl SemVer {
 
         let parts: Vec<&str> = core.split('.').collect();
         if parts.len() != 3 {
-            return Err(SourcetifyError::Config(format!(
+            return Err(UpdaterError::Config(format!(
                 "invalid SemVer '{raw}': expected major.minor.patch"
             )));
         }
 
         let parse_num = |s: &str| -> Result<u64> {
             if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
-                return Err(SourcetifyError::Config(format!(
+                return Err(UpdaterError::Config(format!(
                     "invalid numeric SemVer component '{s}' in '{raw}'"
                 )));
             }
             s.parse::<u64>().map_err(|err| {
-                SourcetifyError::Config(format!("invalid SemVer number '{s}' in '{raw}': {err}"))
+                UpdaterError::Config(format!("invalid SemVer number '{s}' in '{raw}': {err}"))
             })
         };
 
