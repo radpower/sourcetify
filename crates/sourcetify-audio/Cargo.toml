@@ -1,0 +1,23 @@
+[package]
+name = "sourcetify-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Non-blocking audio engine, playback state machine, 120fps position interpolation, Spotify Connect, and optional native librespot backend for Sourcetify"
+
+[features]
+default = []
+native-librespot = ["dep:librespot", "dep:vergen"]
+
+[dependencies]
+async-trait.workspace = true
+chrono.workspace = true
+rand.workspace = true
+sourcetify-core.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+librespot = { version = "0.8", default-features = false, features = ["rustls-tls-native-roots", "rodio-backend"], optional = true }
+# Pin vergen <9.1.0 when native-librespot is enabled because librespot-core 0.8.0 uses
+# vergen-gitcl 1.0.8 (vergen-lib 0.1.6), which fails to compile if Cargo resolves vergen 9.1.0.
+vergen = { version = ">=9.0.0, <9.1.0", default-features = false, optional = true }

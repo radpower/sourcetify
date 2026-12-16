@@ -1,0 +1,6 @@
+# Clippy configuration for Sourcetify
+msrv = "1.85.0"
+cognitive-complexity-threshold = 25
+too-many-arguments-threshold = 8
+type-complexity-threshold = 250
+avoid-breaking-exported-api = false

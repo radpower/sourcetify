@@ -1,0 +1,21 @@
+[package]
+name = "sourcetify-auth"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "BYOA OAuth2 PKCE (S256) authentication, loopback callback server, and token persistence for Sourcetify"
+
+[dependencies]
+async-trait.workspace = true
+base64.workspace = true
+chrono.workspace = true
+dirs.workspace = true
+rand.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sourcetify-core.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true

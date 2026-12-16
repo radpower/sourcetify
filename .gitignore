@@ -1,0 +1,31 @@
+# Rust / Cargo build artifacts
+/target/
+/dist/
+**/*.rs.bk
+*.pdb
+
+# Cargo lock is optional for libraries, tracked for reproducible app builds if desired;
+# ignore local Cargo overrides
+.cargo/config.toml
+
+# Local runtime data, caches, and credentials (never commit user tokens or SQLite DBs)
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.log
+.env
+.env.*
+tokens.json
+credentials.json
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+*~

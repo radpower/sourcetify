@@ -1,0 +1,21 @@
+[package]
+name = "sourcetify-cache"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Local-first SQLite WAL cache, bounded LRU/disk artwork cache with dominant color extraction, and TOML/JSON settings store for Sourcetify"
+
+[dependencies]
+async-trait.workspace = true
+chrono.workspace = true
+dirs.workspace = true
+image.workspace = true
+lru.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sourcetify-core.workspace = true
+tokio.workspace = true
+toml.workspace = true
+tracing.workspace = true

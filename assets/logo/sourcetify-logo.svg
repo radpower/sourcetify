@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="180" viewBox="0 0 760 180" fill="none">
+  <defs>
+    <linearGradient id="logoBg" x1="16" y1="14" x2="164" y2="166" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#141A24"/>
+      <stop offset="100%" stop-color="#090B0E"/>
+    </linearGradient>
+    <linearGradient id="logoRing" x1="36" y1="32" x2="144" y2="148" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4CF2B2"/>
+      <stop offset="55%" stop-color="#10D98B"/>
+      <stop offset="100%" stop-color="#0BB875"/>
+    </linearGradient>
+    <linearGradient id="logoWave" x1="56" y1="62" x2="126" y2="122" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#79F7C5"/>
+      <stop offset="100%" stop-color="#10D98B"/>
+    </linearGradient>
+    <linearGradient id="wordGrad" x1="204" y1="44" x2="720" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F3F6FA"/>
+      <stop offset="70%" stop-color="#D8E3EE"/>
+      <stop offset="100%" stop-color="#8DEFCB"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Emblem -->
+  <rect x="10" y="10" width="160" height="160" rx="38" fill="url(#logoBg)"/>
+  <rect x="11.5" y="11.5" width="157" height="157" rx="36.5" stroke="#10D98B" stroke-opacity="0.28" stroke-width="3"/>
+  <path
+    d="M 68.5 141 A 55 55 0 1 1 111.5 141 L 104.5 126 A 38.5 38.5 0 1 0 75.5 126 Z"
+    fill="url(#logoRing)"
+  />
+  <path d="M 66 78 Q 91 65 116 81" stroke="url(#logoWave)" stroke-width="8.5" stroke-linecap="round"/>
+  <path d="M 71 95 Q 91 84.5 111 97" stroke="url(#logoWave)" stroke-width="7.5" stroke-linecap="round"/>
+  <path d="M 76 112 Q 91 104 106 113.5" stroke="url(#logoWave)" stroke-width="6.5" stroke-linecap="round"/>
+
+  <!-- Wordmark -->
+  <text
+    x="200"
+    y="104"
+    fill="url(#wordGrad)"
+    font-family="Segoe UI, Inter, system-ui, -apple-system, sans-serif"
+    font-size="74"
+    font-weight="700"
+    letter-spacing="-1.8"
+  >Sourcetify</text>
+
+  <!-- Subtitle -->
+  <text
+    x="204"
+    y="140"
+    fill="#10D98B"
+    font-family="Consolas, monospace"
+    font-size="16"
+    font-weight="700"
+    letter-spacing="2.4"
+  >OPEN-SOURCE RUST DESKTOP CLIENT · 120FPS WGPU</text>
+</svg>

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="20" y1="16" x2="236" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#141A24"/>
+      <stop offset="100%" stop-color="#090B0E"/>
+    </linearGradient>
+    <radialGradient id="glowGrad" cx="50%" cy="44%" r="52%">
+      <stop offset="0%" stop-color="#10D98B" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#10D98B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ringGrad" x1="48" y1="42" x2="208" y2="214" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4CF2B2"/>
+      <stop offset="55%" stop-color="#10D98B"/>
+      <stop offset="100%" stop-color="#0BB875"/>
+    </linearGradient>
+    <linearGradient id="waveGrad" x1="76" y1="88" x2="180" y2="176" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#79F7C5"/>
+      <stop offset="100%" stop-color="#10D98B"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Obsidian squircle container -->
+  <rect x="12" y="12" width="232" height="232" rx="54" fill="url(#bgGrad)"/>
+  <rect x="12" y="12" width="232" height="232" rx="54" fill="url(#glowGrad)"/>
+  <rect x="13.5" y="13.5" width="229" height="229" rx="52.5" stroke="#10D98B" stroke-opacity="0.24" stroke-width="3"/>
+
+  <!-- Open-Source keyhole ring -->
+  <path
+    d="M 97 202 A 80 80 0 1 1 159 202 L 149 180 A 56 56 0 1 0 107 180 Z"
+    fill="url(#ringGrad)"
+  />
+
+  <!-- Three curved emerald sound waves with clean inner breathing room -->
+  <path d="M 94 111 Q 130 92 165 115" stroke="url(#waveGrad)" stroke-width="12.5" stroke-linecap="round"/>
+  <path d="M 101 136 Q 130 121 158 139" stroke="url(#waveGrad)" stroke-width="11" stroke-linecap="round"/>
+  <path d="M 108 160 Q 130 149 151 162" stroke="url(#waveGrad)" stroke-width="9.5" stroke-linecap="round"/>
+</svg>
