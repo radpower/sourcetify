@@ -326,7 +326,7 @@ mod tests {
 
     #[test]
     fn app_version_matches_cargo_package() {
-        assert_eq!(get_app_version(), "0.2.0");
+        assert_eq!(get_app_version(), env!("CARGO_PKG_VERSION"));
     }
 
     #[tokio::test]

@@ -8,6 +8,10 @@ license.workspace = true
 name = "sourcetify-app"
 path = "src/main.rs"
 
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
 [dependencies]
 tauri.workspace = true
 serde.workspace = true
