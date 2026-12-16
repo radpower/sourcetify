@@ -7,6 +7,10 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::backup::compute_file_sha256;
+use crate::catalog::{
+    generate_customization_css, generate_extensions_js, generate_perf_css, generate_theme_css,
+};
+use crate::config::PatcherConfig;
 use crate::{PatcherError, Result};
 
 pub const SOURCETIFY_START_MARKER: &str = "<!-- sourcetify:start -->";
@@ -226,6 +230,21 @@ pub fn patch_spa(
     }
     std::fs::rename(&tmp_path, spa_path)?;
     Ok(sha256)
+}
+
+/// Composes the combined `sourcetify/theme.css` payload (`generate_theme_css` +
+/// `generate_customization_css`) and patches `spa_path` using `config`.
+pub fn patch_spa_with_config(spa_path: &Path, config: &PatcherConfig) -> Result<String> {
+    let mut theme_css = generate_theme_css(&config.theme_id, &config.custom_css);
+    theme_css.push('\n');
+    theme_css.push_str(&generate_customization_css(config));
+    let perf_css = generate_perf_css(
+        &config.enabled_extensions,
+        &config.motion_profile,
+        config.reduced_motion,
+    );
+    let extensions_js = generate_extensions_js(config);
+    patch_spa(spa_path, &theme_css, &perf_css, &extensions_js)
 }
 
 #[cfg(test)]

@@ -184,3 +184,78 @@ export function getThemePreset(id: string): ThemePreset {
     THEME_PRESETS.find((preset) => preset.id === id) ?? THEME_PRESETS[0]
   );
 }
+
+export interface ProfileBannerVisual {
+  id: string;
+  label: string;
+  backgroundImage: string;
+  overlayTint: string;
+}
+
+export const PROFILE_BANNER_VISUALS: readonly ProfileBannerVisual[] = [
+  {
+    id: "none",
+    label: "None",
+    backgroundImage: "none",
+    overlayTint: "transparent",
+  },
+  {
+    id: "emerald-aurora",
+    label: "Emerald Aurora",
+    backgroundImage:
+      "radial-gradient(circle at 18% 24%, rgba(127, 227, 196, 0.34), transparent 55%), radial-gradient(circle at 84% 72%, rgba(29, 185, 84, 0.28), transparent 52%), linear-gradient(135deg, rgba(16, 46, 36, 0.85), rgba(8, 12, 16, 0.92))",
+    overlayTint: "rgba(127, 227, 196, 0.14)",
+  },
+  {
+    id: "cyber-grid",
+    label: "Cyber Grid",
+    backgroundImage:
+      "linear-gradient(rgba(124, 216, 230, 0.16) 1px, transparent 1px), linear-gradient(90deg, rgba(124, 216, 230, 0.16) 1px, transparent 1px), linear-gradient(135deg, rgba(14, 22, 36, 0.92), rgba(7, 11, 18, 0.96))",
+    overlayTint: "rgba(124, 216, 230, 0.14)",
+  },
+  {
+    id: "midnight-cosmos",
+    label: "Midnight Cosmos",
+    backgroundImage:
+      "radial-gradient(circle at 22% 28%, rgba(183, 156, 255, 0.36), transparent 52%), radial-gradient(circle at 78% 26%, rgba(124, 216, 230, 0.24), transparent 48%), linear-gradient(135deg, rgba(22, 16, 46, 0.92), rgba(7, 5, 16, 0.95))",
+    overlayTint: "rgba(183, 156, 255, 0.15)",
+  },
+  {
+    id: "sunset-horizon",
+    label: "Sunset Horizon",
+    backgroundImage:
+      "radial-gradient(circle at 25% 25%, rgba(244, 164, 108, 0.38), transparent 54%), radial-gradient(circle at 82% 76%, rgba(240, 106, 130, 0.28), transparent 50%), linear-gradient(135deg, rgba(44, 20, 14, 0.92), rgba(14, 8, 6, 0.95))",
+    overlayTint: "rgba(244, 164, 108, 0.15)",
+  },
+  {
+    id: "nordic-mist",
+    label: "Nordic Mist",
+    backgroundImage:
+      "radial-gradient(circle at 18% 28%, rgba(134, 224, 190, 0.26), transparent 55%), radial-gradient(circle at 84% 70%, rgba(124, 216, 230, 0.26), transparent 52%), linear-gradient(135deg, rgba(20, 34, 46, 0.9), rgba(10, 16, 24, 0.95))",
+    overlayTint: "rgba(134, 224, 190, 0.12)",
+  },
+] as const;
+
+export function getProfileBannerVisual(id: string): ProfileBannerVisual {
+  return (
+    PROFILE_BANNER_VISUALS.find((banner) => banner.id === id) ??
+    PROFILE_BANNER_VISUALS[1]
+  );
+}
+
+/**
+ * Validates a custom profile banner image URL strictly (`https://` only, no CSS-breaking chars).
+ */
+export function sanitizeBannerUrl(url?: string | null): string | null {
+  if (!url) {
+    return null;
+  }
+  const trimmed = url.trim();
+  if (!trimmed.startsWith("https://") || trimmed.length > 512) {
+    return null;
+  }
+  if (/["'();<>\s]/.test(trimmed)) {
+    return null;
+  }
+  return trimmed;
+}

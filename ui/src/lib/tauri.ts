@@ -32,6 +32,11 @@ export interface PatcherConfig {
   auto_check_updates: boolean;
   fps_hud: boolean;
   reduced_motion: boolean;
+  player_bar_style: string;
+  button_style: string;
+  profile_banner_preset: string;
+  profile_banner_url: string | null;
+  pfp_frame_style: string;
 }
 
 export interface BackupManifest {
@@ -64,10 +69,21 @@ export interface MotionProfileMeta {
   description: string;
 }
 
+export interface ElementStyleMeta {
+  id: string;
+  name: string;
+  description: string;
+  badge: string;
+}
+
 export interface CatalogSnapshot {
   themes: ThemeMeta[];
   extensions: ExtensionMeta[];
   motion_profiles: MotionProfileMeta[];
+  player_bar_styles: ElementStyleMeta[];
+  button_styles: ElementStyleMeta[];
+  profile_banners: ElementStyleMeta[];
+  pfp_frames: ElementStyleMeta[];
 }
 
 export interface SystemState {
@@ -122,6 +138,7 @@ export interface UpdateProgressPayload {
 export type StudioTab =
   | "dashboard"
   | "themes"
+  | "customizer"
   | "extensions"
   | "motion"
   | "settings";
@@ -151,7 +168,7 @@ const MOCK_PATCHED_SHA =
   "f4e91c7b204a89d31e5b72089c4d1f23a6b8c0e49d1735a2b8f6e1047c3d9941";
 
 let mockState: SystemState = {
-  app_version: "0.2.1",
+  app_version: "0.3.0",
   github_repo: "radpower/sourcetify",
   config: {
     theme_id: "noir-emerald",
@@ -169,6 +186,11 @@ let mockState: SystemState = {
     auto_check_updates: true,
     fps_hud: false,
     reduced_motion: false,
+    player_bar_style: "neon-pulse",
+    button_style: "squircle-sharp",
+    profile_banner_preset: "emerald-aurora",
+    profile_banner_url: null,
+    pfp_frame_style: "emerald-ring",
   },
   detection: {
     status: "FoundOfficial",
@@ -290,6 +312,62 @@ let mockState: SystemState = {
           "Enables app.enable-developer-mode=true in Spotify prefs so Chromium DevTools are available via right-click.",
         impact_badge: "Inspector Ready",
       },
+      {
+        id: "animated-cover-glow",
+        name: "Ambient Album Art Aura",
+        category: "Player & FX",
+        description:
+          "Adds a soft theme-accent halo behind the Now Playing cover art with GPU-only opacity/scale.",
+        impact_badge: "Visual FX",
+      },
+      {
+        id: "mini-eq-visualizer",
+        name: "Now-Playing Spectrum Pill",
+        category: "Player & FX",
+        description:
+          "Renders a lightweight animated 4-bar equalizer badge beside the active playing track.",
+        impact_badge: "Player FX",
+      },
+      {
+        id: "sleek-progress-tooltip",
+        name: "Precision Seek & Time Pill",
+        category: "Player & FX",
+        description:
+          "Styles the playback seekbar thumb and elapsed time readout with crisp mono tabular emphasis.",
+        impact_badge: "Player FX",
+      },
+      {
+        id: "copy-track-shortcut",
+        name: "Quick Copy Track (Ctrl+Shift+C)",
+        category: "Power Tools",
+        description:
+          "Copies the currently playing track title and artist to clipboard with one keyboard chord.",
+        impact_badge: "Zero-Mouse Nav",
+      },
+      {
+        id: "hide-podcasts-audiobooks",
+        name: "Music-Only Home Focus",
+        category: "Clean UI",
+        description:
+          "Hides podcast and audiobook shelves on Spotify Home to keep focus strictly on music.",
+        impact_badge: "Cleaner Layout",
+      },
+      {
+        id: "oled-pure-black-cards",
+        name: "Zero-Gradient Flat Cards",
+        category: "Anti-Lag",
+        description:
+          "Flattens noisy card gradients into pure surface fills with 1px hairlines for OLED contrast & speed.",
+        impact_badge: "OLED + FPS",
+      },
+      {
+        id: "immersive-fullscreen",
+        name: "Cinema Now-Playing Mode (F11)",
+        category: "Visual 120Hz",
+        description:
+          "Adds a distraction-free F11 cinema toggle emphasizing artwork, title, and playback bar.",
+        impact_badge: "Cinema View",
+      },
     ],
     motion_profiles: [
       {
@@ -306,6 +384,152 @@ let mockState: SystemState = {
         id: "instant",
         name: "Instant (Zero Motion)",
         description: "0ms instant transitions for minimal latency",
+      },
+    ],
+    player_bar_styles: [
+      {
+        id: "stock",
+        name: "Stock Spotify",
+        description: "Clean theme-colored playback bar without extra motion",
+        badge: "Minimal",
+      },
+      {
+        id: "neon-pulse",
+        name: "Neon Pulse",
+        description: "Pulsing accent progress rail with glowing hover thumb",
+        badge: "Popular",
+      },
+      {
+        id: "spectrum-eq",
+        name: "Spectrum EQ",
+        description: "Animated 5-bar equalizer pill synced to playing state",
+        badge: "Animated",
+      },
+      {
+        id: "aurora-sweep",
+        name: "Aurora Sweep",
+        description: "Flowing multi-stop gradient sweep across the bar top edge",
+        badge: "GPU Gradient",
+      },
+      {
+        id: "vinyl-spin",
+        name: "Vinyl Spin",
+        description: "Circular Now Playing cover art with smooth 120Hz spin",
+        badge: "Classic",
+      },
+      {
+        id: "glass-pill",
+        name: "Floating Capsule",
+        description: "Detached rounded capsule bar with crisp 1px border",
+        badge: "Modern",
+      },
+    ],
+    button_styles: [
+      {
+        id: "stock",
+        name: "Stock Circular",
+        description: "Standard Spotify rounded pill and circular Play CTA",
+        badge: "Default",
+      },
+      {
+        id: "pill-glow",
+        name: "Neon Pill Glow",
+        description: "High-contrast pill CTAs with subtle accent outer ring",
+        badge: "Glow",
+      },
+      {
+        id: "squircle-sharp",
+        name: "Superino Squircle",
+        description: "Precision 8px geometric squircle buttons & Play CTA",
+        badge: "Sharp",
+      },
+      {
+        id: "outline-editorial",
+        name: "Editorial Outline",
+        description: "Crisp 1px bordered action pills with accent hover invert",
+        badge: "Minimal",
+      },
+      {
+        id: "tactile-3d",
+        name: "Tactile Press",
+        description: "Bottom-bevel keycap buttons with physical press depth",
+        badge: "Tactile",
+      },
+    ],
+    profile_banners: [
+      {
+        id: "none",
+        name: "Stock Flat",
+        description: "Standard subtle surface header without custom banner",
+        badge: "Clean",
+      },
+      {
+        id: "emerald-aurora",
+        name: "Emerald Aurora",
+        description: "Deep obsidian sweep with vibrant emerald radial light",
+        badge: "Signature",
+      },
+      {
+        id: "cyber-grid",
+        name: "Cyber Grid",
+        description: "Precision 24px technical dot/grid overlay over dark slate",
+        badge: "Tech",
+      },
+      {
+        id: "midnight-cosmos",
+        name: "Midnight Cosmos",
+        description: "Indigo-violet nebula gradient with soft starlight glow",
+        badge: "Vibrant",
+      },
+      {
+        id: "sunset-horizon",
+        name: "Sunset Horizon",
+        description: "Warm amber-to-crimson horizon wash for dark mode",
+        badge: "Warm",
+      },
+      {
+        id: "nordic-mist",
+        name: "Nordic Mist",
+        description: "Cool arctic cyan-slate atmospheric gradient",
+        badge: "Calm",
+      },
+    ],
+    pfp_frames: [
+      {
+        id: "none",
+        name: "No Frame",
+        description: "Clean unframed circular avatar",
+        badge: "Clean",
+      },
+      {
+        id: "emerald-ring",
+        name: "Emerald Ring",
+        description: "Crisp 2px theme-accent halo around your profile avatar",
+        badge: "Signature",
+      },
+      {
+        id: "neon-rotate",
+        name: "Neon Orbit",
+        description: "Smoothly rotating conic gradient ring at 120Hz",
+        badge: "Animated",
+      },
+      {
+        id: "gold-crown",
+        name: "Gold Prestige",
+        description: "Warm gold-amber double ring with subtle metallic sheen",
+        badge: "Prestige",
+      },
+      {
+        id: "holo-prism",
+        name: "Holo Prism",
+        description: "Iridescent cyan-violet-mint prism border",
+        badge: "Holographic",
+      },
+      {
+        id: "pixel-badge",
+        name: "Studio Square",
+        description: "Geometric squircle avatar frame with accent corner glow",
+        badge: "Geometric",
       },
     ],
   },

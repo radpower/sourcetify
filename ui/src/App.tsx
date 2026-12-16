@@ -23,6 +23,7 @@ import {
 } from "./lib/tauri";
 import { PAGE_VARIANTS, SPRING_INSTANT } from "./motion/springs";
 import { type ThemeId } from "./themes/presets";
+import { CustomizerView } from "./components/CustomizerView";
 import { DashboardView } from "./components/DashboardView";
 import { ExtensionsView } from "./components/ExtensionsView";
 import { MotionLabView } from "./components/MotionLabView";
@@ -45,6 +46,11 @@ function patchFingerprint(cfg: PatcherConfig): string {
     enabled_extensions: [...cfg.enabled_extensions].sort(),
     motion_profile: cfg.motion_profile,
     custom_css: cfg.custom_css,
+    player_bar_style: cfg.player_bar_style,
+    button_style: cfg.button_style,
+    profile_banner_preset: cfg.profile_banner_preset,
+    profile_banner_url: cfg.profile_banner_url,
+    pfp_frame_style: cfg.pfp_frame_style,
   });
 }
 
@@ -67,6 +73,8 @@ export function App() {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const nextToastIdRef = useRef(1);
   const startupUpdateCheckedRef = useRef(false);
+  const latestConfigRef = useRef<PatcherConfig | null>(null);
+  const saveSeqRef = useRef(0);
 
   const pushToast = useCallback(
     (level: ToastLevel, title: string, message: string) => {
@@ -89,6 +97,7 @@ export function App() {
     void getSystemState()
       .then((loaded) => {
         if (!active) return;
+        latestConfigRef.current = loaded.config;
         setState(loaded);
         if (loaded.detection.patch_status === "Patched") {
           setAppliedFingerprint(patchFingerprint(loaded.config));
@@ -177,22 +186,32 @@ export function App() {
 
   const persistConfig = useCallback(
     async (updater: (prev: PatcherConfig) => PatcherConfig) => {
+      let nextConfig: PatcherConfig | null = latestConfigRef.current
+        ? updater(latestConfigRef.current)
+        : null;
+
       setState((prev) => {
         if (!prev) return prev;
-        return { ...prev, config: updater(prev.config) };
+        const updated = updater(prev.config);
+        nextConfig = updated;
+        latestConfigRef.current = updated;
+        return { ...prev, config: updated };
       });
 
-      const current = state;
-      if (!current) return;
-      const nextConfig = updater(current.config);
+      if (!nextConfig) return;
+      latestConfigRef.current = nextConfig;
+      const seq = ++saveSeqRef.current;
       try {
         const saved = await saveConfig(nextConfig);
-        setState((prev) => (prev ? { ...prev, config: saved } : prev));
+        if (seq === saveSeqRef.current) {
+          latestConfigRef.current = saved;
+          setState((prev) => (prev ? { ...prev, config: saved } : prev));
+        }
       } catch (err) {
         pushToast("error", "Failed to save settings", errorMessage(err));
       }
     },
-    [state, pushToast],
+    [pushToast],
   );
 
   const handleApplyPatch = useCallback(async () => {
@@ -229,6 +248,7 @@ export function App() {
     setIsBusy(true);
     try {
       const next = await restoreStock();
+      latestConfigRef.current = next.config;
       setState(next);
       setAppliedFingerprint(null);
       pushToast(
@@ -269,6 +289,7 @@ export function App() {
       setIsBusy(true);
       try {
         const next = await setCustomSpotifyPath(path);
+        latestConfigRef.current = next.config;
         setState(next);
         pushToast(
           "info",
@@ -305,6 +326,7 @@ export function App() {
         ]),
       ),
     };
+    latestConfigRef.current = nextConfig;
     setState((prev) => (prev ? { ...prev, config: nextConfig } : prev));
     setIsBusy(true);
     try {
@@ -341,7 +363,7 @@ export function App() {
         pushToast(
           "success",
           "Up to date",
-          `Sourcetify v${state?.app_version ?? "0.2.1"} is the latest release.`,
+          `Sourcetify v${state?.app_version ?? "0.3.0"} is the latest release.`,
         );
       } else if (status.kind === "available") {
         pushToast(
@@ -410,7 +432,7 @@ export function App() {
     <MotionConfig reducedMotion={reducedMotion ? "always" : "user"}>
       <div className="flex h-screen w-screen flex-col overflow-hidden bg-canvas text-fg">
         <Titlebar
-          appVersion={state?.app_version ?? "0.2.1"}
+          appVersion={state?.app_version ?? "0.3.0"}
           updateStatus={updateStatus}
           fpsHud={state?.config.fps_hud ?? false}
           onOpenUpdates={() => setActiveTab("settings")}
@@ -473,6 +495,11 @@ export function App() {
                       syncStudioTheme={state.config.sync_studio_theme}
                       customCss={state.config.custom_css}
                       enabledExtensions={state.config.enabled_extensions}
+                      playerBarStyle={state.config.player_bar_style}
+                      buttonStyle={state.config.button_style}
+                      profileBannerPreset={state.config.profile_banner_preset}
+                      profileBannerUrl={state.config.profile_banner_url}
+                      pfpFrameStyle={state.config.pfp_frame_style}
                       reducedMotion={reducedMotion}
                       isPatching={isBusy}
                       hasPendingChanges={hasPendingChanges}
@@ -493,6 +520,19 @@ export function App() {
                           ...cfg,
                           custom_css,
                         }))
+                      }
+                      onApplyPatch={() => void handleApplyPatch()}
+                    />
+                  )}
+
+                  {activeTab === "customizer" && (
+                    <CustomizerView
+                      config={state.config}
+                      catalog={state.catalog}
+                      isPatching={isBusy}
+                      hasPendingChanges={hasPendingChanges}
+                      onUpdateConfig={(patch) =>
+                        void persistConfig((cfg) => ({ ...cfg, ...patch }))
                       }
                       onApplyPatch={() => void handleApplyPatch()}
                     />

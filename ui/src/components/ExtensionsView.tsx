@@ -1,13 +1,20 @@
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  Activity,
+  Clock,
+  Copy,
   Cpu,
+  Disc3,
+  EyeOff,
   Gauge,
   Keyboard,
+  Maximize2,
   Mic2,
   PanelLeftClose,
   Search,
   Sparkles,
+  Square,
   Terminal,
   X,
   Zap,
@@ -35,11 +42,29 @@ const CATEGORIES = [
   "All",
   "Anti-Lag",
   "Visual 120Hz",
+  "Player & FX",
   "Clean UI",
   "Power Tools",
 ] as const;
 
 type CategoryFilter = (typeof CATEGORIES)[number];
+
+const ANTI_LAG_PACK_IDS = [
+  "anti-lag-canvas",
+  "gpu-120hz-motion",
+  "clean-bloat",
+  "compact-sidebar",
+  "hide-podcasts-audiobooks",
+  "oled-pure-black-cards",
+] as const;
+
+const VISUAL_FX_PACK_IDS = [
+  "animated-cover-glow",
+  "mini-eq-visualizer",
+  "sleek-progress-tooltip",
+  "lyrics-focus",
+  "immersive-fullscreen",
+] as const;
 
 function extensionIcon(id: string) {
   switch (id) {
@@ -57,6 +82,20 @@ function extensionIcon(id: string) {
       return Mic2;
     case "dev-tools":
       return Terminal;
+    case "animated-cover-glow":
+      return Disc3;
+    case "mini-eq-visualizer":
+      return Activity;
+    case "sleek-progress-tooltip":
+      return Clock;
+    case "copy-track-shortcut":
+      return Copy;
+    case "hide-podcasts-audiobooks":
+      return EyeOff;
+    case "oled-pure-black-cards":
+      return Square;
+    case "immersive-fullscreen":
+      return Maximize2;
     default:
       return Zap;
   }
@@ -112,6 +151,24 @@ export function ExtensionsView({
 
   const springTransition = reducedMotion ? SPRING_INSTANT : SPRING_SNAPPY;
 
+  const antiLagPackActive = ANTI_LAG_PACK_IDS.every((id) =>
+    enabledExtensions.includes(id),
+  );
+  const visualFxPackActive = VISUAL_FX_PACK_IDS.every((id) =>
+    enabledExtensions.includes(id),
+  );
+
+  const handleTogglePack = (ids: readonly string[], allEnabled: boolean) => {
+    for (const id of ids) {
+      const isEnabled = enabledExtensions.includes(id);
+      if (allEnabled && isEnabled) {
+        onToggleExtension(id);
+      } else if (!allEnabled && !isEnabled) {
+        onToggleExtension(id);
+      }
+    }
+  };
+
   return (
     <div className="relative mx-auto flex w-full max-w-6xl flex-col gap-5 pb-24">
       {/* Header & Search Bar */}
@@ -133,7 +190,7 @@ export function ExtensionsView({
               </span>
             </div>
             <p className="text-xs text-muted">
-              Toggle lightweight CSS & JS modules compiled into{" "}
+              Toggle 14 lightweight CSS & JS modules compiled into{" "}
               <code className="font-mono text-fg">sourcetify/perf.css</code> and{" "}
               <code className="font-mono text-fg">
                 sourcetify/extensions.js
@@ -169,26 +226,70 @@ export function ExtensionsView({
           </div>
         </div>
 
-        {/* Category Pills */}
-        <div className="flex flex-wrap items-center gap-2">
-          {CATEGORIES.map((category) => {
-            const active = activeCategory === category;
-            return (
-              <button
-                key={category}
-                type="button"
-                onClick={() => setActiveCategory(category)}
-                className="relative cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors"
-                style={{
-                  color: active ? "var(--on-accent)" : "var(--muted)",
-                  backgroundColor: active ? "var(--accent)" : "var(--raised)",
-                  border: `1px solid ${active ? "var(--accent)" : "var(--line)"}`,
-                }}
-              >
-                {category}
-              </button>
-            );
-          })}
+        {/* Category Pills + Quick Packs */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {CATEGORIES.map((category) => {
+              const active = activeCategory === category;
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  onClick={() => setActiveCategory(category)}
+                  className="relative cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors"
+                  style={{
+                    color: active ? "var(--on-accent)" : "var(--muted)",
+                    backgroundColor: active ? "var(--accent)" : "var(--raised)",
+                    border: `1px solid ${active ? "var(--accent)" : "var(--line)"}`,
+                  }}
+                >
+                  {category}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                handleTogglePack(VISUAL_FX_PACK_IDS, visualFxPackActive)
+              }
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
+              style={{
+                color: visualFxPackActive ? "var(--accent)" : "var(--fg)",
+                backgroundColor: visualFxPackActive
+                  ? "var(--accent-soft)"
+                  : "var(--raised)",
+                border: `1px solid ${
+                  visualFxPackActive ? "var(--accent)" : "var(--line-strong)"
+                }`,
+              }}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Visual FX Pack
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                handleTogglePack(ANTI_LAG_PACK_IDS, antiLagPackActive)
+              }
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
+              style={{
+                color: antiLagPackActive ? "var(--accent)" : "var(--fg)",
+                backgroundColor: antiLagPackActive
+                  ? "var(--accent-soft)"
+                  : "var(--raised)",
+                border: `1px solid ${
+                  antiLagPackActive ? "var(--accent)" : "var(--line-strong)"
+                }`,
+              }}
+            >
+              <Zap className="h-3.5 w-3.5" />
+              Anti-Lag Pack
+            </button>
+          </div>
         </div>
       </div>
 

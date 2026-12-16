@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   Palette,
   Settings,
+  Sparkles,
 } from "lucide-react";
 import { SPRING_INSTANT, SPRING_SNAPPY } from "../motion/springs";
 import type {
@@ -31,6 +32,7 @@ interface NavItem {
 const NAV_ITEMS: readonly NavItem[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { id: "themes", label: "Themes", icon: Palette },
+  { id: "customizer", label: "Customizer", icon: Sparkles },
   { id: "extensions", label: "Extensions", icon: Blocks },
   { id: "motion", label: "120Hz Motion", icon: Gauge },
   { id: "settings", label: "Updates & Settings", icon: Settings },

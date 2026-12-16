@@ -3152,7 +3152,7 @@ dependencies = [
 
 [[package]]
 name = "sourcetify-app"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "dirs 5.0.1",
  "open",
@@ -3169,11 +3169,11 @@ dependencies = [
 
 [[package]]
 name = "sourcetify-installer"
-version = "0.2.1"
+version = "0.3.0"
 
 [[package]]
 name = "sourcetify-patcher"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "dirs 5.0.1",
  "serde",
@@ -3186,7 +3186,7 @@ dependencies = [
 
 [[package]]
 name = "sourcetify-updater"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "reqwest 0.12.28",
  "serde",

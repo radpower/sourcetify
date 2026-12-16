@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { motion } from "framer-motion";
 import {
+  Crown,
   Disc3,
   Heart,
   Home,
@@ -9,6 +10,7 @@ import {
   Pause,
   Play,
   Search,
+  Shuffle,
   SkipBack,
   SkipForward,
   Sparkles,
@@ -16,11 +18,22 @@ import {
   Zap,
 } from "lucide-react";
 import { SPRING_INSTANT, SPRING_SNAPPY } from "../motion/springs";
-import { getThemePreset } from "../themes/presets";
+import {
+  getProfileBannerVisual,
+  getThemePreset,
+  sanitizeBannerUrl,
+  type SpotifyPreviewVars,
+} from "../themes/presets";
 
 export interface LiveSpotifyPreviewProps {
   themeId: string;
   enabledExtensions?: readonly string[];
+  playerBarStyle?: string;
+  buttonStyle?: string;
+  profileBannerPreset?: string;
+  profileBannerUrl?: string | null;
+  pfpFrameStyle?: string;
+  customCss?: string;
   reducedMotion?: boolean;
   className?: string;
 }
@@ -64,9 +77,103 @@ const PREVIEW_TRACKS: readonly PreviewTrack[] = [
   },
 ];
 
+function resolvePrimaryButtonCss(
+  buttonStyle: string,
+  v: SpotifyPreviewVars,
+): CSSProperties {
+  switch (buttonStyle) {
+    case "pill-glow":
+      return {
+        borderRadius: "9999px",
+        backgroundColor: v.accent,
+        color: v.onAccent,
+        boxShadow: `0 0 18px ${v.heroGlow}, 0 0 6px ${v.accent}`,
+      };
+    case "squircle-sharp":
+      return {
+        borderRadius: "8px",
+        backgroundColor: v.accent,
+        color: v.onAccent,
+      };
+    case "outline-editorial":
+      return {
+        borderRadius: "6px",
+        backgroundColor: "transparent",
+        color: v.accent,
+        border: `1.5px solid ${v.accent}`,
+      };
+    case "tactile-3d":
+      return {
+        borderRadius: "10px",
+        backgroundColor: v.accent,
+        color: v.onAccent,
+        boxShadow: `0 3px 0 ${v.accentHover}, 0 6px 12px rgba(0, 0, 0, 0.35)`,
+      };
+    case "stock":
+    default:
+      return {
+        borderRadius: "9999px",
+        backgroundColor: v.accent,
+        color: v.onAccent,
+      };
+  }
+}
+
+function resolveSecondaryButtonCss(
+  buttonStyle: string,
+  v: SpotifyPreviewVars,
+): CSSProperties {
+  switch (buttonStyle) {
+    case "squircle-sharp":
+      return {
+        borderRadius: "7px",
+        backgroundColor: v.elevated,
+        color: v.fg,
+        border: `1px solid ${v.border}`,
+      };
+    case "outline-editorial":
+      return {
+        borderRadius: "4px",
+        backgroundColor: "transparent",
+        color: v.fg,
+        border: `1px solid ${v.border}`,
+      };
+    case "tactile-3d":
+      return {
+        borderRadius: "8px",
+        backgroundColor: v.elevated,
+        color: v.fg,
+        border: `1px solid ${v.border}`,
+        boxShadow: "0 2px 0 rgba(0,0,0,0.45)",
+      };
+    case "pill-glow":
+      return {
+        borderRadius: "9999px",
+        backgroundColor: v.elevated,
+        color: v.accent,
+        border: `1px solid ${v.border}`,
+        boxShadow: `0 0 12px ${v.heroGlow}`,
+      };
+    case "stock":
+    default:
+      return {
+        borderRadius: "9999px",
+        backgroundColor: v.elevated,
+        color: v.fg,
+        border: `1px solid ${v.border}`,
+      };
+  }
+}
+
 export function LiveSpotifyPreview({
   themeId,
   enabledExtensions = [],
+  playerBarStyle = "neon-pulse",
+  buttonStyle = "squircle-sharp",
+  profileBannerPreset = "emerald-aurora",
+  profileBannerUrl = null,
+  pfpFrameStyle = "emerald-ring",
+  customCss = "",
   reducedMotion = false,
   className = "",
 }: LiveSpotifyPreviewProps) {
@@ -83,13 +190,151 @@ export function LiveSpotifyPreview({
   const antiLag = enabledExtensions.includes("anti-lag-canvas");
   const gpuMotion = enabledExtensions.includes("gpu-120hz-motion");
   const lyricsFocus = enabledExtensions.includes("lyrics-focus");
+  const animatedCoverGlow = enabledExtensions.includes("animated-cover-glow");
+  const miniEqExt = enabledExtensions.includes("mini-eq-visualizer");
+  const sleekSeekExt = enabledExtensions.includes("sleek-progress-tooltip");
+  const oledBlackCards = enabledExtensions.includes("oled-pure-black-cards");
 
   const activeTrack = PREVIEW_TRACKS[activeTrackIndex] ?? PREVIEW_TRACKS[0];
   const transition = reducedMotion ? SPRING_INSTANT : SPRING_SNAPPY;
 
+  const safeCustomBanner = sanitizeBannerUrl(profileBannerUrl);
+  const bannerVisual = getProfileBannerVisual(profileBannerPreset);
+  const hasBannerImage = safeCustomBanner !== null;
+  const hasAnyBanner = hasBannerImage || profileBannerPreset !== "none";
+
+  const bannerStyle: CSSProperties = hasBannerImage
+    ? {
+        backgroundImage: `linear-gradient(180deg, rgba(0, 0, 0, 0.18) 0%, ${v.surface} 100%), url("${safeCustomBanner}")`,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+      }
+    : profileBannerPreset === "cyber-grid"
+      ? {
+          backgroundImage: bannerVisual.backgroundImage,
+          backgroundSize: "18px 18px, 18px 18px, 100% 100%",
+        }
+      : profileBannerPreset === "none"
+        ? {
+            backgroundImage: `linear-gradient(135deg, ${v.heroGlow} 0%, transparent 72%)`,
+          }
+        : {
+            backgroundImage: bannerVisual.backgroundImage,
+          };
+
+  const primaryBtnStyle = resolvePrimaryButtonCss(buttonStyle, v);
+  const secondaryBtnStyle = resolveSecondaryButtonCss(buttonStyle, v);
+
+  const cardSurface = oledBlackCards && !preset.isLight ? v.canvas : v.elevated;
+  const showEqBars =
+    (playerBarStyle === "spectrum-eq" || miniEqExt) && isPlaying;
+  const spinVinyl = playerBarStyle === "vinyl-spin" && isPlaying && !reducedMotion;
+
   const toggleLike = (id: string) => {
     setLikedIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
+
+  const renderAvatarWithFrame = () => {
+    const isSquareBadge = pfpFrameStyle === "pixel-badge";
+    const avatarRadius = isSquareBadge ? "rounded-lg" : "rounded-full";
+    const shouldAnimateRing = !reducedMotion;
+
+    let ringBg = "transparent";
+    let ringAnim: string | undefined;
+    let ringBorder = `1px solid ${v.border}`;
+    let ringGlow: string | undefined;
+
+    switch (pfpFrameStyle) {
+      case "emerald-ring":
+        ringBg = v.accent;
+        ringBorder = "none";
+        ringGlow = `0 0 12px ${v.heroGlow}`;
+        break;
+      case "neon-rotate":
+        ringBg = `conic-gradient(from 0deg, ${v.accent}, ${v.accentHover}, transparent 55%, ${v.accent})`;
+        ringBorder = "none";
+        ringAnim = shouldAnimateRing
+          ? "sourcetify-ring-rotate 3.2s linear infinite"
+          : undefined;
+        ringGlow = `0 0 14px ${v.heroGlow}`;
+        break;
+      case "gold-crown":
+        ringBg = "linear-gradient(135deg, #f6d365 0%, #fda085 100%)";
+        ringBorder = "none";
+        ringGlow = "0 0 12px rgba(246, 211, 101, 0.32)";
+        break;
+      case "holo-prism":
+        ringBg =
+          "conic-gradient(from 45deg, #7fe3c4, #7cd8e6, #b79cff, #f4a46c, #7fe3c4)";
+        ringBorder = "none";
+        ringAnim = shouldAnimateRing
+          ? "sourcetify-ring-rotate 4.5s linear infinite"
+          : undefined;
+        ringGlow = "0 0 14px rgba(183, 156, 255, 0.3)";
+        break;
+      case "pixel-badge":
+        ringBg = v.accent;
+        ringBorder = `1px solid ${v.fg}`;
+        break;
+      case "none":
+      default:
+        ringBg = v.elevated;
+        break;
+    }
+
+    return (
+      <div className="relative h-12 w-12 shrink-0">
+        {/* Rotating/Static Frame Ring Layer */}
+        <div
+          className={`absolute inset-0 ${avatarRadius}`}
+          style={{
+            background: ringBg,
+            border: ringBorder,
+            boxShadow: ringGlow,
+            animation: ringAnim,
+          }}
+        />
+        {/* Inner Avatar Circle */}
+        <div
+          className={`absolute inset-[2.5px] flex items-center justify-center font-brand text-sm font-bold ${avatarRadius}`}
+          style={{
+            backgroundColor: cardSurface,
+            color: v.fg,
+            border: `1.5px solid ${v.surface}`,
+          }}
+        >
+          S
+        </div>
+
+        {pfpFrameStyle === "gold-crown" && (
+          <span
+            className="absolute -top-1.5 -right-1 flex h-4 w-4 items-center justify-center rounded-full"
+            style={{
+              backgroundColor: "#f2c477",
+              color: "#1b1102",
+              border: `1px solid ${v.surface}`,
+            }}
+            title="Gold Crown Frame"
+          >
+            <Crown className="h-2.5 w-2.5" />
+          </span>
+        )}
+
+        {pfpFrameStyle === "pixel-badge" && (
+          <span
+            className="absolute -right-1 -bottom-1 rounded px-1 py-0.2 font-mono text-[8px] font-bold uppercase"
+            style={{
+              backgroundColor: v.accent,
+              color: v.onAccent,
+              border: `1px solid ${v.surface}`,
+            }}
+          >
+            FX
+          </span>
+        )}
+      </div>
     );
   };
 
@@ -104,39 +349,39 @@ export function LiveSpotifyPreview({
     >
       {/* Mini Spotify Top Chrome */}
       <div
-        className="flex items-center justify-between gap-3 border-b px-3.5 py-2.5"
+        className="flex items-center justify-between gap-2 border-b px-3.5 py-2.5"
         style={{
           backgroundColor: v.sidebar,
           borderColor: v.border,
         }}
       >
-        <div className="flex items-center gap-1.5">
+        <div className="flex min-w-0 items-center gap-1.5">
           <span
-            className="h-2.5 w-2.5 rounded-full"
+            className="h-2.5 w-2.5 shrink-0 rounded-full"
             style={{ backgroundColor: v.faint, opacity: 0.55 }}
           />
           <span
-            className="h-2.5 w-2.5 rounded-full"
+            className="h-2.5 w-2.5 shrink-0 rounded-full"
             style={{ backgroundColor: v.faint, opacity: 0.4 }}
           />
           <span
-            className="h-2.5 w-2.5 rounded-full"
+            className="h-2.5 w-2.5 shrink-0 rounded-full"
             style={{ backgroundColor: v.faint, opacity: 0.25 }}
           />
           <span
-            className="ml-2 font-mono text-[10px] tracking-tight"
+            className="ml-2 truncate font-mono text-[10px] tracking-tight"
             style={{ color: v.muted }}
           >
-            Spotify Desktop · {preset.name}
+            Spotify · {preset.name}
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           {antiLag && (
             <span
               className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px]"
               style={{
-                backgroundColor: v.elevated,
+                backgroundColor: cardSurface,
                 color: v.accent,
                 border: `1px solid ${v.border}`,
               }}
@@ -149,7 +394,7 @@ export function LiveSpotifyPreview({
             <span
               className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px]"
               style={{
-                backgroundColor: v.elevated,
+                backgroundColor: cardSurface,
                 color: v.fg,
                 border: `1px solid ${v.border}`,
               }}
@@ -157,11 +402,23 @@ export function LiveSpotifyPreview({
               120Hz
             </span>
           )}
+          {customCss.trim().length > 0 && (
+            <span
+              className="rounded-full px-2 py-0.5 font-mono text-[10px]"
+              style={{
+                backgroundColor: cardSurface,
+                color: v.accent,
+                border: `1px solid ${v.border}`,
+              }}
+            >
+              +CSS
+            </span>
+          )}
           {!cleanBloat && (
             <span
-              className="rounded-full px-2 py-0.5 text-[10px] font-medium"
+              className="hidden rounded-full px-2 py-0.5 text-[10px] font-medium sm:inline-block"
               style={{
-                backgroundColor: v.elevated,
+                backgroundColor: cardSurface,
                 color: v.muted,
                 border: `1px solid ${v.border}`,
               }}
@@ -173,13 +430,13 @@ export function LiveSpotifyPreview({
       </div>
 
       {/* Main Split Body */}
-      <div className="flex min-h-[252px]">
+      <div className="flex min-h-[268px]">
         {/* Mini Sidebar */}
         <motion.aside
           layout={!reducedMotion}
           transition={transition}
           className={`flex shrink-0 flex-col justify-between border-r p-2.5 ${
-            compactSidebar ? "w-13 items-center" : "w-40"
+            compactSidebar ? "w-13 items-center" : "w-38"
           }`}
           style={{
             backgroundColor: v.sidebar,
@@ -200,7 +457,7 @@ export function LiveSpotifyPreview({
                     compactSidebar ? "justify-center" : ""
                   }`}
                   style={{
-                    backgroundColor: item.active ? v.elevated : "transparent",
+                    backgroundColor: item.active ? cardSurface : "transparent",
                     color: item.active ? v.fg : v.muted,
                   }}
                 >
@@ -259,81 +516,95 @@ export function LiveSpotifyPreview({
                 color: v.muted,
               }}
             >
-              <div className="flex items-center gap-1 font-medium" style={{ color: v.fg }}>
+              <div
+                className="flex items-center gap-1 font-medium"
+                style={{ color: v.fg }}
+              >
                 <Sparkles className="h-2.5 w-2.5" style={{ color: v.accent }} />
                 Friend Activity
               </div>
               <p className="mt-0.5 text-[9px]" style={{ color: v.faint }}>
-                Hidden when Clean Bloat is enabled
+                Hidden with Clean Bloat
               </p>
             </div>
           )}
         </motion.aside>
 
-        {/* Main Playlist Pane */}
+        {/* Main Profile & Playlist Pane */}
         <div
           className="flex min-w-0 flex-1 flex-col"
           style={{ backgroundColor: v.surface }}
         >
-          {/* Playlist Hero */}
+          {/* Profile Banner + PFP Frame + Action Buttons Hero */}
           <div
-            className="flex items-center justify-between gap-3 border-b px-4 py-3.5"
+            className="relative flex items-center justify-between gap-3 border-b px-4 py-3.5"
             style={{
               borderColor: v.border,
-              backgroundImage: `linear-gradient(135deg, ${v.heroGlow} 0%, transparent 72%)`,
+              ...bannerStyle,
             }}
           >
             <div className="flex min-w-0 items-center gap-3">
-              <div
-                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border"
-                style={{
-                  backgroundColor: v.elevated,
-                  borderColor: v.border,
-                }}
-              >
-                <Disc3 className="h-6 w-6" style={{ color: v.accent }} />
-              </div>
+              {renderAvatarWithFrame()}
               <div className="min-w-0">
-                <div
-                  className="font-mono text-[9px] uppercase tracking-wider"
-                  style={{ color: v.muted }}
-                >
-                  Patched Playlist
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className="font-mono text-[9px] uppercase tracking-wider"
+                    style={{
+                      color: hasAnyBanner ? "#e5e7eb" : v.muted,
+                    }}
+                  >
+                    {hasBannerImage
+                      ? "Custom Banner"
+                      : bannerVisual.id === "none"
+                        ? "Patched Profile"
+                        : bannerVisual.label}
+                  </span>
                 </div>
-                <div className="truncate text-sm font-semibold tracking-tight">
+                <div
+                  className="truncate text-sm font-semibold tracking-tight"
+                  style={{ color: hasAnyBanner ? "#ffffff" : v.fg }}
+                >
                   Night Drive 120Hz
                 </div>
-                <div className="truncate text-[11px]" style={{ color: v.muted }}>
-                  4 tracks · 14 min · {preset.name}
+                <div
+                  className="truncate text-[11px]"
+                  style={{ color: hasAnyBanner ? "#d1d5db" : v.muted }}
+                >
+                  {preset.name} · {buttonStyle}
                 </div>
               </div>
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
               {lyricsFocus && (
-                <span
-                  className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-medium"
-                  style={{
-                    backgroundColor: v.elevated,
-                    color: v.accent,
-                    border: `1px solid ${v.border}`,
-                  }}
+                <button
+                  type="button"
+                  aria-label="Lyrics focus mode"
+                  className="inline-flex cursor-pointer items-center gap-1 px-2.5 py-1 text-[10px] font-medium"
+                  style={secondaryBtnStyle}
                 >
                   <Mic2 className="h-3 w-3" />
                   Lyrics
-                </span>
+                </button>
               )}
+
+              <button
+                type="button"
+                aria-label="Shuffle preview"
+                className="hidden h-7 w-7 cursor-pointer items-center justify-center sm:inline-flex"
+                style={secondaryBtnStyle}
+              >
+                <Shuffle className="h-3 w-3" />
+              </button>
+
               <motion.button
                 type="button"
-                whileTap={reducedMotion ? undefined : { scale: 0.94 }}
+                whileTap={reducedMotion ? undefined : { scale: 0.93 }}
                 transition={transition}
                 onClick={() => setIsPlaying((prev) => !prev)}
                 aria-label={isPlaying ? "Pause preview" : "Play preview"}
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full"
-                style={{
-                  backgroundColor: v.accent,
-                  color: v.onAccent,
-                }}
+                className="flex h-8 w-8 cursor-pointer items-center justify-center transition-all"
+                style={primaryBtnStyle}
               >
                 {isPlaying ? (
                   <Pause className="h-3.5 w-3.5 fill-current" />
@@ -367,7 +638,7 @@ export function LiveSpotifyPreview({
                   }}
                   className="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors"
                   style={{
-                    backgroundColor: isCurrent ? v.elevated : "transparent",
+                    backgroundColor: isCurrent ? cardSurface : "transparent",
                   }}
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
@@ -428,120 +699,226 @@ export function LiveSpotifyPreview({
         </div>
       </div>
 
-      {/* Bottom Mini Player Bar */}
+      {/* Bottom Mini Player Bar (Adapts to playerBarStyle) */}
       <div
-        className="flex items-center justify-between gap-4 border-t px-3.5 py-2"
         style={{
           backgroundColor: v.sidebar,
-          borderColor: v.border,
+          padding: playerBarStyle === "glass-pill" ? "6px 8px 8px" : "0",
+          borderTop:
+            playerBarStyle === "glass-pill" ? "none" : `1px solid ${v.border}`,
         }}
       >
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <div
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border"
-            style={{
-              backgroundColor: v.elevated,
-              borderColor: v.border,
-            }}
-          >
-            <Disc3 className="h-3.5 w-3.5" style={{ color: v.accent }} />
-          </div>
-          <div className="min-w-0">
-            <div className="truncate text-[11px] font-medium">{activeTrack.title}</div>
-            <div className="truncate text-[10px]" style={{ color: v.muted }}>
-              {activeTrack.artist}
+        <div
+          className={`relative flex items-center justify-between gap-3 overflow-hidden px-3.5 py-2 ${
+            playerBarStyle === "glass-pill" ? "rounded-2xl border" : ""
+          }`}
+          style={{
+            backgroundColor:
+              playerBarStyle === "glass-pill" ? v.elevated : v.sidebar,
+            borderColor: v.border,
+            backgroundImage:
+              playerBarStyle === "aurora-sweep"
+                ? `linear-gradient(90deg, transparent 0%, ${v.heroGlow} 45%, rgba(124, 216, 230, 0.14) 70%, transparent 100%)`
+                : undefined,
+            backgroundSize:
+              playerBarStyle === "aurora-sweep" ? "200% 100%" : undefined,
+            animation:
+              playerBarStyle === "aurora-sweep" && !reducedMotion
+                ? "sourcetify-aurora-sweep 5s ease infinite"
+                : undefined,
+          }}
+        >
+          {/* Neon Pulse top accent strip */}
+          {playerBarStyle === "neon-pulse" && (
+            <div
+              className="pointer-events-none absolute top-0 right-0 left-0 h-[1.5px]"
+              style={{
+                backgroundColor: v.accent,
+                boxShadow: `0 0 10px ${v.accent}`,
+                animation:
+                  isPlaying && !reducedMotion
+                    ? "sourcetify-neon-pulse 2.2s ease-in-out infinite"
+                    : undefined,
+              }}
+            />
+          )}
+
+          {/* Left: Cover Art (Vinyl Spin or Cover Glow) + Track Info */}
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <div
+              className={`relative flex h-8 w-8 shrink-0 items-center justify-center border ${
+                playerBarStyle === "vinyl-spin" ? "rounded-full" : "rounded-md"
+              }`}
+              style={{
+                backgroundColor: v.elevated,
+                borderColor:
+                  playerBarStyle === "vinyl-spin" ? v.accent : v.border,
+                boxShadow: animatedCoverGlow
+                  ? `0 0 14px ${v.heroGlow}`
+                  : undefined,
+                animation: spinVinyl
+                  ? "sourcetify-vinyl-spin 5s linear infinite"
+                  : undefined,
+              }}
+            >
+              <Disc3 className="h-4 w-4" style={{ color: v.accent }} />
+              {playerBarStyle === "vinyl-spin" && (
+                <span
+                  className="absolute h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: v.canvas }}
+                />
+              )}
+            </div>
+
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-[11px] font-medium">
+                  {activeTrack.title}
+                </span>
+                {showEqBars && (
+                  <span
+                    className="inline-flex h-3 items-end gap-[2px]"
+                    aria-label="Spectrum equalizer"
+                  >
+                    {[0, 0.14, 0.28, 0.1, 0.22].map((delay, barIdx) => (
+                      <span
+                        key={barIdx}
+                        className="w-[2px] origin-bottom rounded-full"
+                        style={{
+                          height: "100%",
+                          backgroundColor: v.accent,
+                          animation: reducedMotion
+                            ? undefined
+                            : `sourcetify-eq-bar 0.75s ease-in-out ${delay}s infinite`,
+                        }}
+                      />
+                    ))}
+                  </span>
+                )}
+              </div>
+              <div className="truncate text-[10px]" style={{ color: v.muted }}>
+                {activeTrack.artist}
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Center Controls + Seekbar */}
-        <div className="flex flex-[1.3] flex-col items-center gap-1">
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              aria-label="Previous preview track"
-              onClick={() =>
-                setActiveTrackIndex(
-                  (prev) =>
-                    (prev - 1 + PREVIEW_TRACKS.length) % PREVIEW_TRACKS.length,
-                )
-              }
-              className="cursor-pointer"
-              style={{ color: v.muted }}
-            >
-              <SkipBack className="h-3 w-3" />
-            </button>
-            <button
-              type="button"
-              aria-label={isPlaying ? "Pause" : "Play"}
-              onClick={() => setIsPlaying((prev) => !prev)}
-              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full"
-              style={{
-                backgroundColor: v.fg,
-                color: v.canvas,
-              }}
-            >
-              {isPlaying ? (
-                <Pause className="h-3 w-3 fill-current" />
-              ) : (
-                <Play className="ml-0.5 h-3 w-3 fill-current" />
+          {/* Center Controls + Seekbar */}
+          <div className="flex flex-[1.3] flex-col items-center gap-1">
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                aria-label="Previous preview track"
+                onClick={() =>
+                  setActiveTrackIndex(
+                    (prev) =>
+                      (prev - 1 + PREVIEW_TRACKS.length) %
+                      PREVIEW_TRACKS.length,
+                  )
+                }
+                className="cursor-pointer"
+                style={{ color: v.muted }}
+              >
+                <SkipBack className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                aria-label={isPlaying ? "Pause" : "Play"}
+                onClick={() => setIsPlaying((prev) => !prev)}
+                className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full"
+                style={{
+                  backgroundColor: v.fg,
+                  color: v.canvas,
+                }}
+              >
+                {isPlaying ? (
+                  <Pause className="h-3 w-3 fill-current" />
+                ) : (
+                  <Play className="ml-0.5 h-3 w-3 fill-current" />
+                )}
+              </button>
+              <button
+                type="button"
+                aria-label="Next preview track"
+                onClick={() =>
+                  setActiveTrackIndex(
+                    (prev) => (prev + 1) % PREVIEW_TRACKS.length,
+                  )
+                }
+                className="cursor-pointer"
+                style={{ color: v.muted }}
+              >
+                <SkipForward className="h-3 w-3" />
+              </button>
+            </div>
+
+            <div className="flex w-full max-w-[210px] items-center gap-1.5">
+              {sleekSeekExt && (
+                <span
+                  className="font-mono text-[9px] tabular-nums"
+                  style={{ color: v.accent }}
+                >
+                  1:33
+                </span>
               )}
-            </button>
-            <button
-              type="button"
-              aria-label="Next preview track"
-              onClick={() =>
-                setActiveTrackIndex((prev) => (prev + 1) % PREVIEW_TRACKS.length)
-              }
-              className="cursor-pointer"
-              style={{ color: v.muted }}
+              <div
+                role="slider"
+                tabIndex={0}
+                aria-label="Preview seekbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progressPercent}
+                onClick={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const ratio = Math.max(
+                    0,
+                    Math.min(
+                      1,
+                      (e.clientX - rect.left) / Math.max(1, rect.width),
+                    ),
+                  );
+                  setProgressPercent(Math.round(ratio * 100));
+                }}
+                className="h-1 flex-1 cursor-pointer overflow-hidden rounded-full"
+                style={{ backgroundColor: v.elevated }}
+              >
+                <div
+                  className="h-full rounded-full transition-all"
+                  style={{
+                    width: `${progressPercent}%`,
+                    backgroundColor: v.accent,
+                    boxShadow:
+                      playerBarStyle === "neon-pulse"
+                        ? `0 0 8px ${v.accent}`
+                        : undefined,
+                  }}
+                />
+              </div>
+              {sleekSeekExt && (
+                <span
+                  className="font-mono text-[9px] tabular-nums"
+                  style={{ color: v.faint }}
+                >
+                  {activeTrack.duration}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Right Volume + Playbar Mode Label */}
+          <div
+            className="hidden flex-1 items-center justify-end gap-2 sm:flex"
+            style={{ color: v.muted }}
+          >
+            <Volume2 className="h-3.5 w-3.5" />
+            <div
+              className="h-1 w-14 overflow-hidden rounded-full"
+              style={{ backgroundColor: v.elevated }}
             >
-              <SkipForward className="h-3 w-3" />
-            </button>
-          </div>
-
-          <div
-            role="slider"
-            tabIndex={0}
-            aria-label="Preview seekbar"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={progressPercent}
-            onClick={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              const ratio = Math.max(
-                0,
-                Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)),
-              );
-              setProgressPercent(Math.round(ratio * 100));
-            }}
-            className="h-1 w-full max-w-[200px] cursor-pointer overflow-hidden rounded-full"
-            style={{ backgroundColor: v.elevated }}
-          >
-            <div
-              className="h-full rounded-full transition-all"
-              style={{
-                width: `${progressPercent}%`,
-                backgroundColor: v.accent,
-              }}
-            />
-          </div>
-        </div>
-
-        {/* Right Volume */}
-        <div
-          className="hidden flex-1 items-center justify-end gap-2 sm:flex"
-          style={{ color: v.muted }}
-        >
-          <Volume2 className="h-3.5 w-3.5" />
-          <div
-            className="h-1 w-14 overflow-hidden rounded-full"
-            style={{ backgroundColor: v.elevated }}
-          >
-            <div
-              className="h-full w-3/4 rounded-full"
-              style={{ backgroundColor: v.fg }}
-            />
+              <div
+                className="h-full w-3/4 rounded-full"
+                style={{ backgroundColor: v.fg }}
+              />
+            </div>
           </div>
         </div>
       </div>

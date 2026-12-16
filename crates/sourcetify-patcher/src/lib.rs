@@ -18,13 +18,16 @@ pub use backup::{
     record_patched_sha256, restore_stock_files,
 };
 pub use catalog::{
-    ALL_EXTENSIONS, ALL_MOTION_PROFILES, ALL_THEMES, ExtensionMeta, MotionProfileMeta, ThemeMeta,
-    generate_extensions_js, generate_perf_css, generate_theme_css,
+    ALL_BUTTON_STYLES, ALL_EXTENSIONS, ALL_MOTION_PROFILES, ALL_PFP_FRAMES, ALL_PLAYER_BAR_STYLES,
+    ALL_PROFILE_BANNERS, ALL_THEMES, ElementStyleMeta, ExtensionMeta, MotionProfileMeta, ThemeMeta,
+    generate_customization_css, generate_extensions_js, generate_perf_css, generate_theme_css,
+    sanitize_banner_url,
 };
 pub use config::{
-    DEFAULT_MOTION_PROFILE, DEFAULT_THEME_ID, PatcherConfig, default_backup_dir,
-    default_config_path, default_enabled_extensions, load_config, load_default_config, save_config,
-    save_default_config, sourcetify_data_dir,
+    DEFAULT_BUTTON_STYLE, DEFAULT_MOTION_PROFILE, DEFAULT_PFP_FRAME_STYLE,
+    DEFAULT_PLAYER_BAR_STYLE, DEFAULT_PROFILE_BANNER_PRESET, DEFAULT_THEME_ID, PatcherConfig,
+    default_backup_dir, default_config_path, default_enabled_extensions, load_config,
+    load_default_config, save_config, save_default_config, sourcetify_data_dir,
 };
 pub use detect::{
     PatchStatus, SpotifyDetection, SpotifyInstallStatus, detect_spotify,
@@ -33,7 +36,7 @@ pub use detect::{
 pub use prefs::{is_developer_mode_enabled, set_developer_mode};
 pub use spa::{
     SOURCETIFY_END_MARKER, SOURCETIFY_START_MARKER, is_spa_patched, patch_index_html, patch_spa,
-    read_spa_manifest_version, strip_index_html,
+    patch_spa_with_config, read_spa_manifest_version, strip_index_html,
 };
 
 /// Patcher result alias.
@@ -105,15 +108,7 @@ pub fn apply_patch_to_detection(
         detection.version.as_deref(),
     )?;
 
-    let theme_css = generate_theme_css(&config.theme_id, &config.custom_css);
-    let perf_css = generate_perf_css(
-        &config.enabled_extensions,
-        &config.motion_profile,
-        config.reduced_motion,
-    );
-    let extensions_js = generate_extensions_js(config);
-
-    let patched_sha256 = patch_spa(xpui_spa, &theme_css, &perf_css, &extensions_js)?;
+    let patched_sha256 = patch_spa_with_config(xpui_spa, config)?;
     let backup_manifest = record_patched_sha256(backup_dir, &patched_sha256)?;
 
     let dev_mode = config.enabled_extensions.iter().any(|e| e == "dev-tools");

@@ -7,7 +7,8 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use sourcetify_patcher::{
-    ALL_EXTENSIONS, ALL_MOTION_PROFILES, ALL_THEMES, BackupManifest, ExtensionMeta,
+    ALL_BUTTON_STYLES, ALL_EXTENSIONS, ALL_MOTION_PROFILES, ALL_PFP_FRAMES, ALL_PLAYER_BAR_STYLES,
+    ALL_PROFILE_BANNERS, ALL_THEMES, BackupManifest, ElementStyleMeta, ExtensionMeta,
     MotionProfileMeta, PatchApplyResult, PatcherConfig, SpotifyDetection, ThemeMeta,
     default_backup_dir, load_default_config, read_backup_manifest, save_default_config,
 };
@@ -27,6 +28,10 @@ pub struct CatalogSnapshot {
     pub themes: Vec<ThemeMeta>,
     pub extensions: Vec<ExtensionMeta>,
     pub motion_profiles: Vec<MotionProfileMeta>,
+    pub player_bar_styles: Vec<ElementStyleMeta>,
+    pub button_styles: Vec<ElementStyleMeta>,
+    pub profile_banners: Vec<ElementStyleMeta>,
+    pub pfp_frames: Vec<ElementStyleMeta>,
 }
 
 impl CatalogSnapshot {
@@ -36,6 +41,10 @@ impl CatalogSnapshot {
             themes: ALL_THEMES.to_vec(),
             extensions: ALL_EXTENSIONS.to_vec(),
             motion_profiles: ALL_MOTION_PROFILES.to_vec(),
+            player_bar_styles: ALL_PLAYER_BAR_STYLES.to_vec(),
+            button_styles: ALL_BUTTON_STYLES.to_vec(),
+            profile_banners: ALL_PROFILE_BANNERS.to_vec(),
+            pfp_frames: ALL_PFP_FRAMES.to_vec(),
         }
     }
 }
@@ -296,7 +305,7 @@ pub async fn install_update(app: AppHandle, installer_path: String) -> Result<()
     Ok(())
 }
 
-/// Returns the compiled Sourcetify Studio version (`0.2.0`).
+/// Returns the compiled Sourcetify Studio version (`0.3.0`).
 #[tauri::command]
 pub fn get_app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
@@ -307,11 +316,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn catalog_snapshot_exposes_6_themes_7_extensions_and_3_motion_profiles() {
+    fn catalog_snapshot_exposes_all_v030_catalogs() {
         let cat = CatalogSnapshot::current();
         assert_eq!(cat.themes.len(), 6);
-        assert_eq!(cat.extensions.len(), 7);
+        assert_eq!(cat.extensions.len(), 14);
         assert_eq!(cat.motion_profiles.len(), 3);
+        assert_eq!(cat.player_bar_styles.len(), 6);
+        assert_eq!(cat.button_styles.len(), 5);
+        assert_eq!(cat.profile_banners.len(), 6);
+        assert_eq!(cat.pfp_frames.len(), 6);
     }
 
     #[test]

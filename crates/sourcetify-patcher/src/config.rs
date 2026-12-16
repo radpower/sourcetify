@@ -10,6 +10,18 @@ pub const DEFAULT_THEME_ID: &str = "noir-emerald";
 /// Default 120Hz motion profile ID.
 pub const DEFAULT_MOTION_PROFILE: &str = "snappy-120hz";
 
+/// Default animated play bar style ID.
+pub const DEFAULT_PLAYER_BAR_STYLE: &str = "neon-pulse";
+
+/// Default button & control style ID.
+pub const DEFAULT_BUTTON_STYLE: &str = "squircle-sharp";
+
+/// Default profile banner preset ID.
+pub const DEFAULT_PROFILE_BANNER_PRESET: &str = "emerald-aurora";
+
+/// Default PFP avatar frame style ID.
+pub const DEFAULT_PFP_FRAME_STYLE: &str = "emerald-ring";
+
 /// Returns the default enabled Anti-Lag & Clean UI extensions.
 #[must_use]
 pub fn default_enabled_extensions() -> Vec<String> {
@@ -35,6 +47,11 @@ pub struct PatcherConfig {
     pub auto_check_updates: bool,
     pub fps_hud: bool,
     pub reduced_motion: bool,
+    pub player_bar_style: String,
+    pub button_style: String,
+    pub profile_banner_preset: String,
+    pub profile_banner_url: Option<String>,
+    pub pfp_frame_style: String,
 }
 
 impl Default for PatcherConfig {
@@ -50,6 +67,11 @@ impl Default for PatcherConfig {
             auto_check_updates: true,
             fps_hud: false,
             reduced_motion: false,
+            player_bar_style: String::from(DEFAULT_PLAYER_BAR_STYLE),
+            button_style: String::from(DEFAULT_BUTTON_STYLE),
+            profile_banner_preset: String::from(DEFAULT_PROFILE_BANNER_PRESET),
+            profile_banner_url: None,
+            pfp_frame_style: String::from(DEFAULT_PFP_FRAME_STYLE),
         }
     }
 }

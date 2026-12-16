@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   CheckCircle2,
   Cpu,
+  Disc3,
   Download,
   ExternalLink,
   FolderOpen,
@@ -83,6 +84,12 @@ export function DashboardView({
 
   const activeTheme =
     catalog.themes.find((t) => t.id === config.theme_id) ?? catalog.themes[0];
+  const activePlayBar =
+    catalog.player_bar_styles.find((s) => s.id === config.player_bar_style) ??
+    catalog.player_bar_styles[0];
+  const activePfpFrame =
+    catalog.pfp_frames.find((f) => f.id === config.pfp_frame_style) ??
+    catalog.pfp_frames[0];
   const activeExtensionCount = config.enabled_extensions.length;
   const totalExtensionCount = catalog.extensions.length;
 
@@ -476,12 +483,27 @@ export function DashboardView({
                 Restore Stock
               </motion.button>
             )}
+
+            <motion.button
+              type="button"
+              whileTap={reducedMotion ? undefined : { scale: 0.98 }}
+              transition={springTransition}
+              onClick={() => onNavigate("customizer")}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium text-fg transition-colors"
+              style={{
+                backgroundColor: "var(--panel)",
+                border: "1px solid var(--line-strong)",
+              }}
+            >
+              <Disc3 className="h-4 w-4" style={{ color: "var(--accent)" }} />
+              Visual Customizer
+            </motion.button>
           </div>
         </div>
       </motion.section>
 
-      {/* 3 Bento Stat Cards */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      {/* 4 Bento Stat Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {/* Card 1: Active Theme */}
         <motion.button
           type="button"
@@ -520,6 +542,36 @@ export function DashboardView({
               </div>
               <span className="font-mono text-[11px] text-muted">
                 {config.sync_studio_theme ? "Studio synced" : "Spotify only"}
+              </span>
+            </div>
+          </div>
+        </motion.button>
+
+        {/* Card 2: Play Bar & PFP Frame Studio */}
+        <motion.button
+          type="button"
+          variants={reducedMotion ? undefined : BENTO_ITEM}
+          whileHover={reducedMotion ? undefined : { y: -2 }}
+          transition={springTransition}
+          onClick={() => onNavigate("customizer")}
+          className="bento-card flex cursor-pointer flex-col justify-between gap-4 p-5 text-left transition-colors hover:border-line-strong"
+        >
+          <div className="flex w-full items-center justify-between">
+            <div className="flex items-center gap-2 text-xs font-medium text-muted">
+              <Disc3 className="h-4 w-4" style={{ color: "var(--accent)" }} />
+              Visual Studio
+            </div>
+            <ArrowUpRight className="h-4 w-4 text-faint" />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <div className="truncate font-brand text-base font-semibold text-fg">
+              {activePlayBar?.name ?? config.player_bar_style}
+            </div>
+            <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
+              <span>PFP Frame</span>
+              <span className="truncate font-mono text-fg">
+                {activePfpFrame?.name ?? config.pfp_frame_style}
               </span>
             </div>
           </div>

@@ -30,6 +30,11 @@ export interface ThemesViewProps {
   syncStudioTheme: boolean;
   customCss: string;
   enabledExtensions?: readonly string[];
+  playerBarStyle?: string;
+  buttonStyle?: string;
+  profileBannerPreset?: string;
+  profileBannerUrl?: string | null;
+  pfpFrameStyle?: string;
   reducedMotion?: boolean;
   isPatching?: boolean;
   hasPendingChanges?: boolean;
@@ -64,6 +69,11 @@ export function ThemesView({
   syncStudioTheme,
   customCss,
   enabledExtensions = [],
+  playerBarStyle,
+  buttonStyle,
+  profileBannerPreset,
+  profileBannerUrl,
+  pfpFrameStyle,
   reducedMotion = false,
   isPatching = false,
   hasPendingChanges = false,
@@ -391,6 +401,12 @@ export function ThemesView({
           <LiveSpotifyPreview
             themeId={previewThemeId}
             enabledExtensions={enabledExtensions}
+            playerBarStyle={playerBarStyle}
+            buttonStyle={buttonStyle}
+            profileBannerPreset={profileBannerPreset}
+            profileBannerUrl={profileBannerUrl}
+            pfpFrameStyle={pfpFrameStyle}
+            customCss={customCss}
             reducedMotion={reducedMotion}
           />
 
