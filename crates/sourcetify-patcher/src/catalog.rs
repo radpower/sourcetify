@@ -957,6 +957,26 @@ button[data-testid="play-button"] > [class*="ButtonFocus"],
     css
 }
 
+/// Returns an embedded variable `.woff2` font asset for offline, CSP-safe injection into `xpui.spa`.
+#[must_use]
+pub fn embedded_font_asset(font_family: &str) -> Option<(&'static str, &'static [u8])> {
+    match font_family {
+        "geist" => Some((
+            "sourcetify/fonts/geist.woff2",
+            include_bytes!("../assets/fonts/geist.woff2"),
+        )),
+        "jetbrains-mono" => Some((
+            "sourcetify/fonts/geist-mono.woff2",
+            include_bytes!("../assets/fonts/geist-mono.woff2"),
+        )),
+        "space-grotesk" => Some((
+            "sourcetify/fonts/space-grotesk.woff2",
+            include_bytes!("../assets/fonts/space-grotesk.woff2"),
+        )),
+        _ => None,
+    }
+}
+
 /// Generates curated Visual Customizer CSS: 8 player bar styles, 5 button styles,
 /// 6 wrapper-based PFP frames, typography & tracklist density, and all visual extensions.
 #[must_use]
@@ -1393,19 +1413,53 @@ button[data-testid="control-button-playpause"]:active {
         _ => {}
     }
 
-    // 4. Typography Studio
-    let font_stack = match config.font_family.as_str() {
-        "inter" => Some(r#""Inter", "Segoe UI Variable", "Segoe UI", sans-serif"#),
-        "geist" => Some(r#""Geist", "Inter", "Segoe UI Variable", sans-serif"#),
-        "space-grotesk" => Some(r#""Space Grotesk", "Inter", "Segoe UI", sans-serif"#),
-        "jetbrains-mono" => Some(r#""JetBrains Mono", "Cascadia Code", Consolas, monospace"#),
-        "system-ui" => Some(r#""Segoe UI Variable", "Segoe UI", system-ui, sans-serif"#),
-        _ => None,
+    // 4. Typography Studio (offline embedded .woff2 @font-face for Geist, Mono, Space Grotesk)
+    let (font_face_css, font_stack) = match config.font_family.as_str() {
+        "geist" => (
+            r#"@font-face {
+  font-family: "SourcetifyGeist";
+  src: url("/sourcetify/fonts/geist.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}"#,
+            Some(r#""SourcetifyGeist", "Segoe UI Variable", system-ui, sans-serif"#),
+        ),
+        "space-grotesk" => (
+            r#"@font-face {
+  font-family: "SourcetifySpaceGrotesk";
+  src: url("/sourcetify/fonts/space-grotesk.woff2") format("woff2");
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+}"#,
+            Some(r#""SourcetifySpaceGrotesk", "Segoe UI Variable", system-ui, sans-serif"#),
+        ),
+        "jetbrains-mono" => (
+            r#"@font-face {
+  font-family: "SourcetifyMono";
+  src: url("/sourcetify/fonts/geist-mono.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}"#,
+            Some(r#""SourcetifyMono", "Cascadia Code", Consolas, monospace"#),
+        ),
+        "inter" => (
+            "",
+            Some(r#""Inter", "Segoe UI Variable", "Segoe UI", sans-serif"#),
+        ),
+        "system-ui" => (
+            "",
+            Some(r#""Segoe UI Variable", "Segoe UI", system-ui, sans-serif"#),
+        ),
+        _ => ("", None),
     };
     if let Some(stack) = font_stack {
         css.push_str(&format!(
             r#"
 /* Typography: {} */
+{font_face_css}
 :root,
 body,
 .encore-dark-theme,
@@ -1417,7 +1471,8 @@ body,
 body,
 button,
 input,
-textarea {{
+textarea,
+[data-encore-id] {{
   font-family: {stack} !important;
 }}
 "#,
@@ -1430,10 +1485,12 @@ textarea {{
         "compact" => {
             css.push_str(
                 r#"
-/* Density: compact (40px) */
+/* Density: compact (44px) */
 [data-testid="tracklist-row"] {
-  height: 40px !important;
-  min-height: 40px !important;
+  --row-height: 44px;
+  height: 44px !important;
+  min-height: 44px !important;
+  padding-block: 2px !important;
 }
 "#,
             );
@@ -1441,10 +1498,12 @@ textarea {{
         "comfortable" => {
             css.push_str(
                 r#"
-/* Density: comfortable (64px) */
+/* Density: comfortable (62px) */
 [data-testid="tracklist-row"] {
-  height: 64px !important;
-  min-height: 64px !important;
+  --row-height: 62px;
+  height: 62px !important;
+  min-height: 62px !important;
+  padding-block: 4px !important;
 }
 "#,
             );
@@ -1527,28 +1586,36 @@ textarea {{
     if has("ambient-now-playing") {
         css.push_str(
             r#"
-/* Extension: ambient-now-playing (Strictly right panel & cinema mode; never touches entity-header) */
+/* Extension: ambient-now-playing (Strictly right Now-Playing panel; never touches entity-header) */
+.sourcetify-npv-panel,
 .Root__right-sidebar,
 [data-testid="NPV_Panel_OpenDiv"] {
   position: relative !important;
   overflow: hidden !important;
 }
+.sourcetify-npv-panel::before,
 .Root__right-sidebar::before {
   content: "";
   position: absolute;
-  inset: -16px;
+  inset: -24px;
   background-image: var(--sourcetify-cover-url, none);
   background-size: cover;
   background-position: center;
-  opacity: 0.14;
-  filter: blur(28px) saturate(1.3);
+  opacity: 0.22;
+  filter: blur(36px) saturate(1.35);
   pointer-events: none;
   z-index: 0;
   transition: background-image 600ms ease, opacity 400ms ease;
 }
+.sourcetify-npv-panel > *,
 .Root__right-sidebar > * {
   position: relative;
   z-index: 1;
+  background-color: transparent !important;
+}
+.sourcetify-npv-panel > div > div,
+.Root__right-sidebar > div > div {
+  background-color: transparent !important;
 }
 "#,
         );
@@ -2025,6 +2092,10 @@ pub fn generate_extensions_js_with_plugins(
         img.parentElement.classList.add("sourcetify-pfp-wrap");
       }}
     }});
+
+    document.querySelectorAll('aside[aria-label*="Now playing"], aside[aria-label*="reproduzir"], aside.Root__right-sidebar, .Root__right-sidebar, [data-testid="NPV_Panel_OpenDiv"]').forEach((panel) => {{
+      panel.classList.add("sourcetify-npv-panel");
+    }});
   }};
 
   const getCurrentTrack = () => {{
@@ -2060,15 +2131,15 @@ pub fn generate_extensions_js_with_plugins(
     let playing = false;
     if (btn) {{
       const label = (btn.getAttribute("aria-label") || "").toLowerCase();
-      if (label.includes("pause")) {{
+      if (label.includes("paus")) {{
         playing = true;
-      }} else if (label.includes("play")) {{
+      }} else if (label.includes("play") || label.includes("reproduz")) {{
         playing = false;
       }} else {{
-        playing = now - lastPosChangeTs < 1500;
+        playing = now - lastPosChangeTs < 1800;
       }}
     }} else {{
-      playing = now - lastPosChangeTs < 1500;
+      playing = now - lastPosChangeTs < 1800;
     }}
     isCurrentlyPlaying = playing;
     if (document.body) {{
@@ -2126,16 +2197,19 @@ pub fn generate_extensions_js_with_plugins(
       const playing = detectPlayingState();
       const eqEl = document.querySelector(".sourcetify-mini-eq");
       if (eqEl) {{
-        eqEl.setAttribute("data-mode", playing ? "playing" : "paused");
+        const hasLive = eqLiveBands !== null && performance.now() - eqLastDataTs < 700;
+        const maxLive = hasLive ? Math.max(...eqLiveBands) : 0;
+        const liveActive = hasLive && maxLive > 0.03;
+        const visuallyActive = playing || liveActive;
+        eqEl.setAttribute("data-mode", visuallyActive ? "playing" : "paused");
         const bars = eqEl.children;
-        const hasLive = eqLiveBands !== null && performance.now() - eqLastDataTs < 600;
         const trackSeed = (getCurrentTrack()?.title || "s").length * 0.7;
         for (let i = 0; i < 5; i++) {{
-          let target = 0.15;
-          if (playing) {{
-            if (hasLive) {{
-              target = eqLiveBands[i];
-            }} else if (!{reduced_motion}) {{
+          let target = 0.14;
+          if (liveActive) {{
+            target = Math.max(0.14, eqLiveBands[i]);
+          }} else if (playing) {{
+            if (!{reduced_motion}) {{
               const p = t * 0.0042 + i * 1.15 + trackSeed;
               const wave =
                 0.5 +
@@ -2147,7 +2221,7 @@ pub fn generate_extensions_js_with_plugins(
               target = 0.48;
             }}
           }}
-          const lerp = target > eqCurrent[i] ? 0.42 : 0.16;
+          const lerp = target > eqCurrent[i] ? 0.48 : 0.18;
           eqCurrent[i] += (target - eqCurrent[i]) * lerp;
           if (bars[i]) {{
             bars[i].style.transform = `scaleY(${{eqCurrent[i].toFixed(3)}})`;
@@ -2164,6 +2238,78 @@ pub fn generate_extensions_js_with_plugins(
   const rgbToHex = (r, g, b) =>
     "#" + [r, g, b].map((x) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, "0")).join("");
 
+  const applyDynamicAccentStyle = (accent, hover, onAccent) => {{
+    if (!document.head) return;
+    let el = document.getElementById("sourcetify-dynamic-accent");
+    if (!el) {{
+      el = document.createElement("style");
+      el.id = "sourcetify-dynamic-accent";
+      document.head.appendChild(el);
+    }} else if (document.head.lastElementChild !== el) {{
+      document.head.appendChild(el);
+    }}
+    el.textContent = `:root, .encore-dark-theme, .encore-light-theme {{
+  --sourcetify-accent: ${{accent}} !important;
+  --sourcetify-accent-hover: ${{hover}} !important;
+  --sourcetify-on-accent: ${{onAccent}} !important;
+  --text-bright-accent: ${{accent}} !important;
+  --essential-bright-accent: ${{accent}} !important;
+  --spice-button: ${{accent}} !important;
+}}
+.encore-dark-theme .encore-bright-accent-set,
+.encore-light-theme .encore-bright-accent-set,
+[data-encore-id="buttonPrimary"] {{
+  --background-base: ${{accent}} !important;
+  --background-highlight: ${{hover}} !important;
+  --background-press: ${{accent}} !important;
+  --text-base: ${{onAccent}} !important;
+  --essential-base: ${{onAccent}} !important;
+}}
+button[data-testid="control-button-playpause"] {{
+  background-color: ${{accent}} !important;
+  color: ${{onAccent}} !important;
+}}`;
+  }};
+
+  const extractAccentFromImage = (probeImg) => {{
+    try {{
+      const c = document.createElement("canvas");
+      c.width = 16;
+      c.height = 16;
+      const ctx = c.getContext("2d");
+      if (!ctx) return;
+      ctx.drawImage(probeImg, 0, 0, 16, 16);
+      const data = ctx.getImageData(0, 0, 16, 16).data;
+      let bestR = 127, bestG = 227, bestB = 196, bestScore = -1;
+      for (let i = 0; i < data.length; i += 4) {{
+        const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
+        if (a < 200) continue;
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+        if (lum < 0.14 || lum > 0.9) continue;
+        const sat = max === 0 ? 0 : (max - min) / max;
+        const score = sat * 1.8 + (1 - Math.abs(lum - 0.52));
+        if (score > bestScore) {{
+          bestScore = score;
+          bestR = r; bestG = g; bestB = b;
+        }}
+      }}
+      if (bestScore > 0) {{
+        const lum = (0.2126 * bestR + 0.7152 * bestG + 0.0722 * bestB) / 255;
+        const boost = lum < 0.42 ? 0.54 / Math.max(lum, 0.12) : 1;
+        const r = Math.min(245, bestR * boost);
+        const g = Math.min(245, bestG * boost);
+        const b = Math.min(245, bestB * boost);
+        const accent = rgbToHex(r, g, b);
+        const hover = rgbToHex(r + (255 - r) * 0.18, g + (255 - g) * 0.18, b + (255 - b) * 0.18);
+        const onAccent = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 110 / 255 ? "#050505" : "#ffffff";
+        applyDynamicAccentStyle(accent, hover, onAccent);
+      }}
+    }} catch (_) {{
+      // Keep current accent safely if remote host denies CORS.
+    }}
+  }};
+
   const applyCoverEffects = () => {{
     if (!{dynamic_accent} && !{ambient_np}) return;
     const img = getCurrentCoverImg();
@@ -2176,65 +2322,50 @@ pub fn generate_extensions_js_with_plugins(
       document.documentElement.style.setProperty("--sourcetify-cover-url", `url("${{safe}}")`);
     }}
 
-    if ({dynamic_accent} && img.complete && img.naturalWidth > 0) {{
-      try {{
-        const c = document.createElement("canvas");
-        c.width = 16;
-        c.height = 16;
-        const ctx = c.getContext("2d");
-        if (!ctx) return;
-        ctx.drawImage(img, 0, 0, 16, 16);
-        const data = ctx.getImageData(0, 0, 16, 16).data;
-        let bestR = 127, bestG = 227, bestB = 196, bestScore = -1;
-        for (let i = 0; i < data.length; i += 4) {{
-          const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
-          if (a < 200) continue;
-          const max = Math.max(r, g, b), min = Math.min(r, g, b);
-          const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-          if (lum < 0.18 || lum > 0.88) continue;
-          const sat = max === 0 ? 0 : (max - min) / max;
-          const score = sat * 1.6 + (1 - Math.abs(lum - 0.55));
-          if (score > bestScore) {{
-            bestScore = score;
-            bestR = r; bestG = g; bestB = b;
-          }}
-        }}
-        if (bestScore > 0) {{
-          // Boost luminance slightly for dark Spotify readability.
-          const lum = (0.2126 * bestR + 0.7152 * bestG + 0.0722 * bestB) / 255;
-          const boost = lum < 0.45 ? 0.55 / Math.max(lum, 0.12) : 1;
-          const r = Math.min(245, bestR * boost);
-          const g = Math.min(245, bestG * boost);
-          const b = Math.min(245, bestB * boost);
-          const accent = rgbToHex(r, g, b);
-          const hover = rgbToHex(r + (255 - r) * 0.18, g + (255 - g) * 0.18, b + (255 - b) * 0.18);
-          const onAccent = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 110 / 255 ? "#050505" : "#ffffff";
-          const root = document.documentElement.style;
-          root.setProperty("--sourcetify-accent", accent);
-          root.setProperty("--sourcetify-accent-hover", hover);
-          root.setProperty("--sourcetify-on-accent", onAccent);
-          root.setProperty("--text-bright-accent", accent);
-          root.setProperty("--essential-bright-accent", accent);
-          root.setProperty("--spice-button", accent);
-        }}
-      }} catch (_) {{
-        // Cross-origin canvas taint fallback: keep static theme accent safely.
-      }}
+    if ({dynamic_accent} && /^https?:\/\//.test(src)) {{
+      // Load a clean CORS-enabled probe image so canvas getImageData never taints.
+      const probe = new Image();
+      probe.crossOrigin = "anonymous";
+      probe.onload = () => extractAccentFromImage(probe);
+      probe.src = src;
     }}
   }};
 
-  // Volume % & Fine Scroll Pill
-  let volWheelBound = false;
-  const readVolumePercent = (bar) => {{
-    const raw = getComputedStyle(bar).getPropertyValue("--progress-bar-transform").trim();
-    if (raw.endsWith("%")) {{
-      const n = parseFloat(raw);
+  // Volume % Pill (passive observer — never fights Spotify's native onWheel handler)
+  let volBoundBar = null;
+  let volObserver = null;
+  const readVolumePercent = (volBar) => {{
+    const range = volBar.querySelector('input[type="range"]');
+    if (range && range.value !== "") {{
+      const n = parseFloat(range.value);
+      if (!Number.isNaN(n)) {{
+        return Math.round(Math.max(0, Math.min(100, n <= 1 ? n * 100 : n)));
+      }}
+    }}
+    const pb = volBar.querySelector('[data-testid="progress-bar"]') || volBar;
+    const rawVar = getComputedStyle(pb).getPropertyValue("--progress-bar-transform").trim();
+    if (rawVar.endsWith("%")) {{
+      const n = parseFloat(rawVar);
       if (!Number.isNaN(n)) return Math.round(Math.max(0, Math.min(100, n)));
     }}
-    const fill = bar.querySelector('[data-testid="progress-bar-indicator"], .ISEJ4fISQcRgNTF5dVAA');
-    if (fill) {{
-      const m = fill.style.transform.match(/translateX\(([-0-9.]+)%\)/);
-      if (m) return Math.round(Math.max(0, Math.min(100, 100 + parseFloat(m[1]))));
+    const fill = volBar.querySelector('.ISEJ4fISQcRgNTF5dVAA, [data-testid="progress-bar-indicator"]');
+    if (fill && fill.clientWidth > 0) {{
+      const tr = getComputedStyle(fill).transform;
+      if (tr && tr !== "none") {{
+        let tx = NaN;
+        if (typeof DOMMatrixReadOnly !== "undefined") {{
+          try {{
+            tx = new DOMMatrixReadOnly(tr).m41;
+          }} catch (_) {{}}
+        }}
+        if (Number.isNaN(tx)) {{
+          const m = tr.match(/matrix\([^,]+,[^,]+,[^,]+,[^,]+,\s*([-0-9.]+)/);
+          if (m) tx = parseFloat(m[1]);
+        }}
+        if (!Number.isNaN(tx)) {{
+          return Math.round(Math.max(0, Math.min(100, 100 + (tx / fill.clientWidth) * 100)));
+        }}
+      }}
     }}
     return null;
   }};
@@ -2250,29 +2381,19 @@ pub fn generate_extensions_js_with_plugins(
       pill.textContent = "—";
       volBar.appendChild(pill);
     }}
-    const pct = readVolumePercent(volBar);
-    if (pct !== null) pill.textContent = `${{pct}}%`;
-    if (!volWheelBound) {{
-      volWheelBound = true;
-      volBar.addEventListener(
-        "wheel",
-        (ev) => {{
-          const slider = volBar.querySelector('[data-testid="progress-bar"]');
-          if (!slider) return;
-          const rect = slider.getBoundingClientRect();
-          if (rect.width <= 0) return;
-          ev.preventDefault();
-          const cur = readVolumePercent(volBar) ?? 50;
-          const delta = ev.deltaY < 0 ? 4 : -4;
-          const next = Math.max(0, Math.min(100, cur + delta));
-          const clientX = rect.left + (rect.width * next) / 100;
-          const clientY = rect.top + rect.height / 2;
-          slider.dispatchEvent(new MouseEvent("mousedown", {{ bubbles: true, clientX, clientY }}));
-          slider.dispatchEvent(new MouseEvent("mouseup", {{ bubbles: true, clientX, clientY }}));
-          pill.textContent = `${{next}}%`;
-        }},
-        {{ passive: false }}
-      );
+    const refresh = () => {{
+      const pct = readVolumePercent(volBar);
+      if (pct !== null) pill.textContent = `${{pct}}%`;
+    }};
+    refresh();
+    if (volBoundBar !== volBar) {{
+      if (volObserver) volObserver.disconnect();
+      volBoundBar = volBar;
+      volObserver = new MutationObserver(refresh);
+      volObserver.observe(volBar, {{ attributes: true, subtree: true, attributeFilter: ["style", "value", "aria-valuenow"] }});
+      for (const evName of ["input", "pointermove", "pointerup", "wheel"]) {{
+        volBar.addEventListener(evName, () => window.requestAnimationFrame(refresh), {{ passive: true }});
+      }}
     }}
   }};
 
@@ -2297,21 +2418,23 @@ pub fn generate_extensions_js_with_plugins(
     }}
   }};
 
+  const CLOCK_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15.5 14"></polyline></svg>';
+
   const updateSleepUi = () => {{
     const btn = document.querySelector(".sourcetify-sleep-btn");
     if (!btn) return;
     if (sleepEndOfTrack) {{
       btn.setAttribute("data-active", "true");
-      btn.textContent = "⏱ Track";
+      btn.innerHTML = `${{CLOCK_SVG}}<span>Track</span>`;
     }} else if (sleepEndsAt !== null) {{
       const rem = Math.max(0, Math.ceil((sleepEndsAt - Date.now()) / 1000));
       const m = Math.floor(rem / 60);
       const s = rem % 60;
       btn.setAttribute("data-active", "true");
-      btn.textContent = `⏱ ${{m}}:${{String(s).padStart(2, "0")}}`;
+      btn.innerHTML = `${{CLOCK_SVG}}<span>${{m}}:${{String(s).padStart(2, "0")}}</span>`;
     }} else {{
       btn.setAttribute("data-active", "false");
-      btn.textContent = "⏱";
+      btn.innerHTML = CLOCK_SVG;
     }}
   }};
 
@@ -2724,7 +2847,7 @@ mod tests {
                     assert!(custom_css.contains("ambient-now-playing"));
                     assert!(custom_css.contains("volume-percent-scroll"));
                     assert!(custom_css.contains("sleep-timer"));
-                    assert!(custom_css.contains("height: 40px !important;"));
+                    assert!(custom_css.contains("height: 44px !important;"));
                     assert!(!custom_css.contains("profile-banner"));
                     assert!(!custom_css.contains("[data-testid=\"progress-bar\"] > div > div"));
                 }

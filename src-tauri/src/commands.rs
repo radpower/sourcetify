@@ -890,7 +890,7 @@ mod tests {
 
     #[test]
     fn app_version_is_v050_and_matches_cargo_package() {
-        assert_eq!(get_app_version(), "0.6.0");
+        assert_eq!(get_app_version(), "0.6.1");
         assert_eq!(get_app_version(), env!("CARGO_PKG_VERSION"));
     }
 
@@ -901,7 +901,7 @@ mod tests {
         let ext_dir = root.0.join("extensions");
 
         let initial = build_system_state_with(&cfg_path, &ext_dir, None).expect("initial state");
-        assert_eq!(initial.app_version, "0.6.0");
+        assert_eq!(initial.app_version, "0.6.1");
         assert!(initial.user_extensions.is_empty());
         assert!(initial.config.enabled_user_extensions.is_empty());
 

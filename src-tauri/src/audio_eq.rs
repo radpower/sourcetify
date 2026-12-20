@@ -1,4 +1,4 @@
-//! Demand-driven Windows WASAPI Loopback -> 5-band Goertzel SSE bridge (`127.0.0.1:42913`).
+//! Demand-driven Windows WASAPI Loopback -> 1024-pt FFT + Adaptive AGC SSE bridge (`127.0.0.1:42913`).
 //!
 //! Spawns audio capture only while at least one Spotify SSE client is connected,
 //! stopping 3 seconds after the last client disconnects (0% idle CPU).
@@ -215,71 +215,180 @@ async fn handle_client(bridge: Arc<AudioEqBridge>, mut stream: TcpStream) -> std
     Ok(())
 }
 
-/// 5-band Goertzel analyzer targeting musical sub-bass, bass, low-mid, high-mid, and treble.
-#[cfg_attr(not(windows), allow(dead_code))]
-struct GoertzelAnalyzer {
-    freqs: [f32; 5],
+const FFT_SIZE: usize = 1024;
+const FFT_HOP: usize = 512;
+
+/// Pure-Rust 1024-point iterative Cooley-Tukey radix-2 FFT with adaptive AGC.
+///
+/// Even very quiet Windows/Spotify volumes (~5%, amplitude `0.005`) produce vivid,
+/// proportional 5-band spectrum levels while true silence decays cleanly to zero.
+struct FftAnalyzer {
     sample_rate: f32,
-    window: [f32; 256],
-    pos: usize,
+    window: [f32; FFT_SIZE],
+    filled: usize,
+    since_hop: usize,
     envelope: [f32; 5],
+    rolling_peak: f32,
+    hann: [f32; FFT_SIZE],
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
-impl GoertzelAnalyzer {
+impl FftAnalyzer {
     fn new(sample_rate: f32) -> Self {
+        let mut hann = [0.0f32; FFT_SIZE];
+        let denom = (FFT_SIZE - 1) as f32;
+        for (i, w) in hann.iter_mut().enumerate() {
+            *w = 0.5 * (1.0 - (2.0 * std::f32::consts::PI * i as f32 / denom).cos());
+        }
         Self {
-            freqs: [90.0, 220.0, 550.0, 1400.0, 4000.0],
             sample_rate: sample_rate.max(8000.0),
-            window: [0.0; 256],
-            pos: 0,
+            window: [0.0; FFT_SIZE],
+            filled: 0,
+            since_hop: 0,
             envelope: [0.0; 5],
+            rolling_peak: 0.0005,
+            hann,
         }
     }
 
     fn push_sample(&mut self, sample: f32) -> Option<[f32; 5]> {
-        self.window[self.pos] = sample;
-        self.pos += 1;
-        if self.pos < self.window.len() {
+        if self.filled < FFT_SIZE {
+            self.window[self.filled] = sample;
+            self.filled += 1;
+            if self.filled < FFT_SIZE {
+                return None;
+            }
+            self.since_hop = 0;
+            return Some(self.compute_bands());
+        }
+
+        // Sliding window ring update.
+        self.window.rotate_left(1);
+        self.window[FFT_SIZE - 1] = sample;
+        self.since_hop += 1;
+        if self.since_hop < FFT_HOP {
             return None;
         }
-        self.pos = 0;
+        self.since_hop = 0;
+        Some(self.compute_bands())
+    }
 
-        let n = self.window.len() as f32;
-        let mut out = [0.0f32; 5];
-        for (idx, &freq) in self.freqs.iter().enumerate() {
-            let omega = 2.0 * std::f32::consts::PI * freq / self.sample_rate;
-            let coeff = 2.0 * omega.cos();
-            let mut s1 = 0.0f32;
-            let mut s2 = 0.0f32;
-            for (k, &x) in self.window.iter().enumerate() {
-                // Hann window reduces spectral leakage across nearby bins.
-                let w = 0.5 * (1.0 - (2.0 * std::f32::consts::PI * k as f32 / (n - 1.0)).cos());
-                let s0 = x * w + coeff * s1 - s2;
-                s2 = s1;
-                s1 = s0;
+    fn compute_bands(&mut self) -> [f32; 5] {
+        // Compute time-domain RMS for true-silence gating.
+        let sum_sq: f32 = self.window.iter().map(|&s| s * s).sum();
+        let frame_rms = (sum_sq / FFT_SIZE as f32).sqrt();
+        if frame_rms < 0.00012 {
+            self.rolling_peak = (self.rolling_peak * 0.985).max(0.0005);
+            for env in &mut self.envelope {
+                *env *= 0.72;
+                if *env < 0.01 {
+                    *env = 0.0;
+                }
             }
-            let power = (s1 * s1 + s2 * s2 - coeff * s1 * s2).max(0.0);
-            let mag = (power.sqrt() / (n * 0.25)).max(0.0);
-            // Perceptual log scaling with subtle treble compensation.
-            let boost = match idx {
-                0 => 1.05,
-                1 => 1.25,
-                2 => 1.65,
-                3 => 2.2,
-                _ => 2.8,
-            };
-            let normalized = ((1.0 + mag * boost * 6.0).ln() / 2.1).clamp(0.0, 1.0);
+            return self.envelope;
+        }
+
+        let mut re = [0.0f32; FFT_SIZE];
+        let mut im = [0.0f32; FFT_SIZE];
+        for i in 0..FFT_SIZE {
+            re[i] = self.window[i] * self.hann[i];
+        }
+
+        fft_in_place(&mut re, &mut im);
+
+        let bin_hz = self.sample_rate / FFT_SIZE as f32;
+        let band_ranges: [(f32, f32, f32); 5] = [
+            (45.0, 140.0, 1.00),   // Sub-bass
+            (140.0, 380.0, 1.08),  // Bass
+            (380.0, 1000.0, 1.25), // Low-mid
+            (1000.0, 2800.0, 1.5), // High-mid / vocals
+            (2800.0, 9000.0, 1.8), // Treble / percussion
+        ];
+
+        let half = FFT_SIZE / 2;
+        let mut raw_bands = [0.0f32; 5];
+        let mut frame_peak = 0.0f32;
+
+        for (b_idx, &(f_lo, f_hi, boost)) in band_ranges.iter().enumerate() {
+            let k_lo = ((f_lo / bin_hz).floor() as usize).clamp(1, half - 1);
+            let k_hi = ((f_hi / bin_hz).ceil() as usize).clamp(k_lo + 1, half);
+            let mut acc = 0.0f32;
+            let count = (k_hi - k_lo) as f32;
+            for k in k_lo..k_hi {
+                acc += re[k] * re[k] + im[k] * im[k];
+            }
+            let rms = (acc / count).sqrt() / (FFT_SIZE as f32 * 0.25);
+            let boosted = rms * boost;
+            raw_bands[b_idx] = boosted;
+            if boosted > frame_peak {
+                frame_peak = boosted;
+            }
+        }
+
+        // Adaptive AGC: tracks recent loudness smoothly so quiet playback stays lively.
+        self.rolling_peak = (self.rolling_peak * 0.992).max(frame_peak).max(0.0005);
+
+        let mut out = [0.0f32; 5];
+        for (idx, &val) in raw_bands.iter().enumerate() {
+            let ratio = (val / self.rolling_peak).clamp(0.0, 1.0);
+            let shaped = ratio.sqrt().clamp(0.0, 1.0);
             let prev = self.envelope[idx];
-            let next = if normalized > prev {
-                prev + (normalized - prev) * 0.65
+            let next = if shaped > prev {
+                prev + (shaped - prev) * 0.68
             } else {
-                prev * 0.78
+                prev * 0.76
             };
             self.envelope[idx] = next.clamp(0.0, 1.0);
             out[idx] = self.envelope[idx];
         }
-        Some(out)
+        out
+    }
+}
+
+/// Iterative Cooley-Tukey radix-2 FFT (power-of-two slice length).
+fn fft_in_place(re: &mut [f32; FFT_SIZE], im: &mut [f32; FFT_SIZE]) {
+    let n = FFT_SIZE;
+    let mut j = 0usize;
+    for i in 1..n {
+        let mut bit = n >> 1;
+        while (j & bit) != 0 {
+            j ^= bit;
+            bit >>= 1;
+        }
+        j ^= bit;
+        if i < j {
+            re.swap(i, j);
+            im.swap(i, j);
+        }
+    }
+
+    let mut len = 2usize;
+    while len <= n {
+        let half = len >> 1;
+        let angle = -2.0 * std::f32::consts::PI / len as f32;
+        let wlen_re = angle.cos();
+        let wlen_im = angle.sin();
+        let mut i = 0usize;
+        while i < n {
+            let mut w_re = 1.0f32;
+            let mut w_im = 0.0f32;
+            for k in 0..half {
+                let u_idx = i + k;
+                let v_idx = u_idx + half;
+                let u_re = re[u_idx];
+                let u_im = im[u_idx];
+                let v_re = re[v_idx] * w_re - im[v_idx] * w_im;
+                let v_im = re[v_idx] * w_im + im[v_idx] * w_re;
+                re[u_idx] = u_re + v_re;
+                im[u_idx] = u_im + v_im;
+                re[v_idx] = u_re - v_re;
+                im[v_idx] = u_im - v_im;
+                let next_re = w_re * wlen_re - w_im * wlen_im;
+                w_im = w_re * wlen_im + w_im * wlen_re;
+                w_re = next_re;
+            }
+            i += len;
+        }
+        len <<= 1;
     }
 }
 
@@ -375,7 +484,7 @@ fn run_wasapi_loopback(bridge: &AudioEqBridge) -> windows::core::Result<()> {
             let capture: IAudioCaptureClient = audio_client.GetService()?;
             audio_client.Start()?;
 
-            let mut analyzer = GoertzelAnalyzer::new(sample_rate);
+            let mut analyzer = FftAnalyzer::new(sample_rate);
             let mut silent_ticks = 0u32;
 
             loop {
@@ -477,24 +586,36 @@ mod tests {
     use super::*;
 
     #[test]
-    fn goertzel_detects_bass_sine_energy() {
+    fn fft_detects_bass_and_quiet_volume_with_agc() {
         let sr = 48_000.0;
-        let mut analyzer = GoertzelAnalyzer::new(sr);
+        let mut analyzer = FftAnalyzer::new(sr);
         let mut last = [0.0f32; 5];
-        for i in 0..512 {
+        // Simulate ~5% Spotify volume (amplitude 0.005) at 90Hz.
+        for i in 0..4096 {
             let t = i as f32 / sr;
-            let s = (2.0 * std::f32::consts::PI * 90.0 * t).sin() * 0.8;
+            let s = (2.0 * std::f32::consts::PI * 90.0 * t).sin() * 0.005;
             if let Some(bands) = analyzer.push_sample(s) {
                 last = bands;
             }
         }
         assert!(
-            last[0] > 0.3,
-            "expected strong 90Hz band energy, got {last:?}"
+            last[0] > 0.45,
+            "expected adaptive AGC to lift quiet 90Hz bass > 0.45, got {last:?}"
         );
         assert!(
             last[0] > last[4],
-            "expected 90Hz band > 4000Hz band, got {last:?}"
+            "expected 90Hz band > treble band, got {last:?}"
+        );
+
+        // True silence decays cleanly toward 0.
+        for _ in 0..16_384 {
+            if let Some(bands) = analyzer.push_sample(0.0) {
+                last = bands;
+            }
+        }
+        assert!(
+            last[0] < 0.05 && last[4] < 0.05,
+            "expected silence to decay < 0.05, got {last:?}"
         );
     }
 }

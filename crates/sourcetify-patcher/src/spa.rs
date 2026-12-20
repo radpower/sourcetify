@@ -8,8 +8,9 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::backup::compute_file_sha256;
 use crate::catalog::{
-    generate_customization_css, generate_extensions_js_with_plugins, generate_perf_css,
-    generate_theme_css_with_custom, generate_user_extensions_css, generate_user_plugin_js,
+    embedded_font_asset, generate_customization_css, generate_extensions_js_with_plugins,
+    generate_perf_css, generate_theme_css_with_custom, generate_user_extensions_css,
+    generate_user_plugin_js,
 };
 use crate::config::PatcherConfig;
 use crate::fs_util::{replace_file_atomic, unique_tmp_path};
@@ -351,12 +352,17 @@ pub(crate) fn patch_spa_with_config_and_plugins_ex(
         .map(|p| (p.id.clone(), generate_user_plugin_js(p)))
         .collect();
 
+    let mut extra_assets = Vec::new();
+    if let Some((font_zip_path, font_bytes)) = embedded_font_asset(&config.font_family) {
+        extra_assets.push((font_zip_path.to_string(), font_bytes.to_vec()));
+    }
+
     let sha = patch_spa_with_extras(
         spa_path,
         &theme_css,
         &perf_css,
         &extensions_js,
-        &[],
+        &extra_assets,
         &plugin_scripts,
     )?;
     Ok((sha, warnings))

@@ -23,9 +23,10 @@ pub use backup::{
 pub use catalog::{
     ALL_BUTTON_STYLES, ALL_DENSITIES, ALL_EXTENSIONS, ALL_FONT_FAMILIES, ALL_MOTION_PROFILES,
     ALL_PFP_FRAMES, ALL_PLAYER_BAR_STYLES, ALL_THEMES, ElementStyleMeta, ExtensionMeta,
-    MotionProfileMeta, ThemeMeta, generate_customization_css, generate_extensions_js,
-    generate_extensions_js_with_plugins, generate_perf_css, generate_theme_css,
-    generate_theme_css_with_custom, generate_user_extensions_css, generate_user_plugin_js,
+    MotionProfileMeta, ThemeMeta, embedded_font_asset, generate_customization_css,
+    generate_extensions_js, generate_extensions_js_with_plugins, generate_perf_css,
+    generate_theme_css, generate_theme_css_with_custom, generate_user_extensions_css,
+    generate_user_plugin_js,
 };
 pub use config::{
     CustomThemePalette, DEFAULT_BUTTON_STYLE, DEFAULT_FONT_FAMILY, DEFAULT_MOTION_PROFILE,
