@@ -25,6 +25,7 @@ export interface PatcherConfig {
   theme_id: string;
   sync_studio_theme: boolean;
   enabled_extensions: string[];
+  enabled_user_extensions: string[];
   motion_profile: string;
   custom_css: string;
   custom_spotify_path: string | null;
@@ -86,6 +87,28 @@ export interface CatalogSnapshot {
   pfp_frames: ElementStyleMeta[];
 }
 
+export interface UserExtensionInfo {
+  id: string;
+  name: string;
+  version: string;
+  author: string;
+  description: string;
+  category: string;
+  js_code: string;
+  css_code: string;
+  folder_path: string;
+}
+
+export interface SaveUserExtensionInput {
+  id: string;
+  name: string;
+  version: string;
+  author: string;
+  description: string;
+  js_code: string;
+  css_code: string;
+}
+
 export interface SystemState {
   app_version: string;
   github_repo: string;
@@ -93,6 +116,7 @@ export interface SystemState {
   detection: SpotifyDetection;
   backup: BackupManifest | null;
   catalog: CatalogSnapshot;
+  user_extensions: UserExtensionInfo[];
 }
 
 export interface PatchResult {
@@ -168,7 +192,7 @@ const MOCK_PATCHED_SHA =
   "f4e91c7b204a89d31e5b72089c4d1f23a6b8c0e49d1735a2b8f6e1047c3d9941";
 
 let mockState: SystemState = {
-  app_version: "0.4.0",
+  app_version: "0.5.0",
   github_repo: "radpower/sourcetify",
   config: {
     theme_id: "noir-emerald",
@@ -179,6 +203,7 @@ let mockState: SystemState = {
       "clean-bloat",
       "power-shortcuts",
     ],
+    enabled_user_extensions: [],
     motion_profile: "snappy-120hz",
     custom_css: "",
     custom_spotify_path: null,
@@ -206,6 +231,7 @@ let mockState: SystemState = {
     store_package_path: null,
   },
   backup: null,
+  user_extensions: [],
   catalog: {
     themes: [
       {
@@ -877,6 +903,123 @@ export async function listenUpdateProgress(
   return listen<UpdateProgressPayload>("update-progress", (event) => {
     handler(event.payload);
   });
+}
+
+// ============================================================================
+// Community Extensions SDK IPC
+// ============================================================================
+
+function mockSlugifyId(raw: string): string {
+  const cleaned = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+  return cleaned.length >= 2 ? cleaned : "custom-plugin";
+}
+
+function parseMockHeader(source: string, tag: string): string | null {
+  const match = source.match(new RegExp(`^\\s*//\\s*@${tag}\\s+(.+)$`, "m"));
+  return match?.[1]?.trim() || null;
+}
+
+export async function listUserExtensions(): Promise<UserExtensionInfo[]> {
+  if (!isTauriRuntime()) {
+    return cloneMockState().user_extensions;
+  }
+  return invoke<UserExtensionInfo[]>("list_user_extensions");
+}
+
+export async function saveUserExtension(
+  input: SaveUserExtensionInput,
+): Promise<SystemState> {
+  if (!isTauriRuntime()) {
+    const id = input.id.trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$/.test(id)) {
+      throw new Error(
+        "Extension ID must be 2-48 lowercase alphanumeric/hyphen characters.",
+      );
+    }
+    const entry: UserExtensionInfo = {
+      id,
+      name: input.name.trim() || id,
+      version: input.version.trim() || "1.0.0",
+      author: input.author.trim() || "Community",
+      description: input.description.trim(),
+      category: "Community",
+      js_code: input.js_code,
+      css_code: input.css_code,
+      folder_path: `C:\\Users\\Preview\\AppData\\Local\\Sourcetify\\extensions\\${id}`,
+    };
+    const idx = mockState.user_extensions.findIndex((p) => p.id === id);
+    if (idx >= 0) {
+      mockState.user_extensions[idx] = entry;
+    } else {
+      mockState.user_extensions = [...mockState.user_extensions, entry].sort(
+        (a, b) => a.name.localeCompare(b.name),
+      );
+    }
+    if (!mockState.config.enabled_user_extensions.includes(id)) {
+      mockState.config.enabled_user_extensions = [
+        ...mockState.config.enabled_user_extensions,
+        id,
+      ];
+    }
+    return cloneMockState();
+  }
+  return invoke<SystemState>("save_user_extension", { input });
+}
+
+export async function importUserExtension(
+  fileName: string,
+  bytes: number[],
+): Promise<SystemState> {
+  if (!isTauriRuntime()) {
+    const lower = fileName.toLowerCase();
+    if (!lower.endsWith(".js") && !lower.endsWith(".zip")) {
+      throw new Error("Only .js and .zip extension files are supported.");
+    }
+    const text = lower.endsWith(".js")
+      ? new TextDecoder().decode(new Uint8Array(bytes))
+      : "";
+    const stem = fileName.replace(/\.(js|zip)$/i, "");
+    const id = mockSlugifyId(parseMockHeader(text, "id") ?? stem);
+    return saveUserExtension({
+      id,
+      name: parseMockHeader(text, "name") ?? stem,
+      version: parseMockHeader(text, "version") ?? "1.0.0",
+      author: parseMockHeader(text, "author") ?? "Community",
+      description:
+        parseMockHeader(text, "description") ??
+        (lower.endsWith(".zip")
+          ? "Imported plugin bundle (preview)"
+          : "Imported JS extension"),
+      js_code: lower.endsWith(".js")
+        ? text
+        : "// Imported .zip bundle preview\n",
+      css_code: "",
+    });
+  }
+  return invoke<SystemState>("import_user_extension", { fileName, bytes });
+}
+
+export async function deleteUserExtension(id: string): Promise<SystemState> {
+  if (!isTauriRuntime()) {
+    mockState.user_extensions = mockState.user_extensions.filter(
+      (p) => p.id !== id,
+    );
+    mockState.config.enabled_user_extensions =
+      mockState.config.enabled_user_extensions.filter((x) => x !== id);
+    return cloneMockState();
+  }
+  return invoke<SystemState>("delete_user_extension", { id });
+}
+
+export async function openUserExtensionsFolder(): Promise<void> {
+  if (!isTauriRuntime()) {
+    return;
+  }
+  return invoke<void>("open_user_extensions_folder");
 }
 
 // ============================================================================

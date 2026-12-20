@@ -3,17 +3,22 @@ import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import {
   applyPatch,
   checkForUpdates,
+  deleteUserExtension,
   detectSpotify,
   downloadUpdate,
   getSystemState,
+  importUserExtension,
   installUpdate,
   launchSpotify,
   listenUpdateProgress,
   openExternalUrl,
+  openUserExtensionsFolder,
   restoreStock,
   saveConfig,
+  saveUserExtension,
   setCustomSpotifyPath,
   type PatcherConfig,
+  type SaveUserExtensionInput,
   type StudioTab,
   type SystemState,
   type ToastItem,
@@ -44,6 +49,7 @@ function patchFingerprint(cfg: PatcherConfig): string {
   return JSON.stringify({
     theme_id: cfg.theme_id,
     enabled_extensions: [...cfg.enabled_extensions].sort(),
+    enabled_user_extensions: [...cfg.enabled_user_extensions].sort(),
     motion_profile: cfg.motion_profile,
     custom_css: cfg.custom_css,
     player_bar_style: cfg.player_bar_style,
@@ -363,7 +369,7 @@ export function App() {
         pushToast(
           "success",
           "Up to date",
-          `Sourcetify v${state?.app_version ?? "0.4.0"} is the latest release.`,
+          `Sourcetify v${state?.app_version ?? "0.5.0"} is the latest release.`,
         );
       } else if (status.kind === "available") {
         pushToast(
@@ -426,13 +432,76 @@ export function App() {
     [pushToast],
   );
 
+  const handleSaveUserExtension = useCallback(
+    async (input: SaveUserExtensionInput) => {
+      try {
+        const next = await saveUserExtension(input);
+        latestConfigRef.current = next.config;
+        setState(next);
+        pushToast(
+          "success",
+          "Community extension saved",
+          `Saved "${input.name}" and enabled it for your next Apply Patch.`,
+        );
+      } catch (err) {
+        pushToast("error", "Failed to save extension", errorMessage(err));
+        throw err;
+      }
+    },
+    [pushToast],
+  );
+
+  const handleImportUserExtension = useCallback(
+    async (fileName: string, bytes: number[]) => {
+      try {
+        const next = await importUserExtension(fileName, bytes);
+        latestConfigRef.current = next.config;
+        setState(next);
+        pushToast(
+          "success",
+          "Extension imported",
+          `Imported "${fileName}" into Community Extensions and enabled it.`,
+        );
+      } catch (err) {
+        pushToast("error", "Import failed", errorMessage(err));
+      }
+    },
+    [pushToast],
+  );
+
+  const handleDeleteUserExtension = useCallback(
+    async (id: string) => {
+      try {
+        const next = await deleteUserExtension(id);
+        latestConfigRef.current = next.config;
+        setState(next);
+        pushToast(
+          "info",
+          "Extension removed",
+          `Deleted "${id}" from your community plugins folder.`,
+        );
+      } catch (err) {
+        pushToast("error", "Delete failed", errorMessage(err));
+      }
+    },
+    [pushToast],
+  );
+
+  const handleOpenUserExtensionsFolder = useCallback(async () => {
+    try {
+      await openUserExtensionsFolder();
+    } catch (err) {
+      pushToast("error", "Could not open folder", errorMessage(err));
+    }
+  }, [pushToast]);
+
   const reducedMotion = state?.config.reduced_motion ?? false;
 
   return (
     <MotionConfig reducedMotion={reducedMotion ? "always" : "user"}>
       <div className="flex h-screen w-screen flex-col overflow-hidden bg-canvas text-fg">
         <Titlebar
-          appVersion={state?.app_version ?? "0.4.0"}
+          appVersion={state?.app_version ?? "0.5.0"}
           updateStatus={updateStatus}
           fpsHud={state?.config.fps_hud ?? false}
           onOpenUpdates={() => setActiveTab("settings")}
@@ -542,6 +611,10 @@ export function App() {
                     <ExtensionsView
                       extensions={state.catalog.extensions}
                       enabledExtensions={state.config.enabled_extensions}
+                      userExtensions={state.user_extensions}
+                      enabledUserExtensions={
+                        state.config.enabled_user_extensions
+                      }
                       reducedMotion={reducedMotion}
                       isPatching={isBusy}
                       hasPendingChanges={hasPendingChanges}
@@ -555,6 +628,26 @@ export function App() {
                               : [...cfg.enabled_extensions, id],
                           };
                         })
+                      }
+                      onToggleUserExtension={(id) =>
+                        void persistConfig((cfg) => {
+                          const exists =
+                            cfg.enabled_user_extensions.includes(id);
+                          return {
+                            ...cfg,
+                            enabled_user_extensions: exists
+                              ? cfg.enabled_user_extensions.filter(
+                                  (x) => x !== id,
+                                )
+                              : [...cfg.enabled_user_extensions, id],
+                          };
+                        })
+                      }
+                      onSaveUserExtension={handleSaveUserExtension}
+                      onImportUserExtension={handleImportUserExtension}
+                      onDeleteUserExtension={handleDeleteUserExtension}
+                      onOpenUserExtensionsFolder={() =>
+                        void handleOpenUserExtensionsFolder()
                       }
                       onApplyPatch={() => void handleApplyPatch()}
                     />

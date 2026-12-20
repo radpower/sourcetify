@@ -9,8 +9,10 @@ use serde::{Deserialize, Serialize};
 use sourcetify_patcher::{
     ALL_BUTTON_STYLES, ALL_EXTENSIONS, ALL_MOTION_PROFILES, ALL_PFP_FRAMES, ALL_PLAYER_BAR_STYLES,
     ALL_PROFILE_BANNERS, ALL_THEMES, BackupManifest, ElementStyleMeta, ExtensionMeta,
-    MotionProfileMeta, PatchApplyResult, PatcherConfig, SpotifyDetection, ThemeMeta,
-    default_backup_dir, load_default_config, read_backup_manifest, save_default_config,
+    MotionProfileMeta, PatchApplyResult, PatcherConfig, SaveUserExtensionInput, SpotifyDetection,
+    ThemeMeta, UserExtensionInfo, default_backup_dir, default_config_path,
+    default_user_extensions_dir, load_config, load_default_config, read_backup_manifest,
+    save_config as save_patcher_config, save_default_config,
 };
 use sourcetify_updater::{
     DEFAULT_GITHUB_REPO, UpdateInfo, UpdateStatus, check_latest_release,
@@ -58,6 +60,7 @@ pub struct SystemState {
     pub detection: SpotifyDetection,
     pub backup: Option<BackupManifest>,
     pub catalog: CatalogSnapshot,
+    pub user_extensions: Vec<UserExtensionInfo>,
 }
 
 /// Result returned to the UI after applying a Sourcetify patch.
@@ -89,7 +92,18 @@ pub struct UpdateProgressEvent {
 }
 
 pub(crate) fn build_system_state_sync() -> Result<SystemState, String> {
-    let config = load_default_config().map_err(|e| e.to_string())?;
+    let config_path = default_config_path().map_err(|e| e.to_string())?;
+    let ext_dir = default_user_extensions_dir().map_err(|e| e.to_string())?;
+    let backup_dir = default_backup_dir().ok();
+    build_system_state_with(&config_path, &ext_dir, backup_dir.as_deref())
+}
+
+pub(crate) fn build_system_state_with(
+    config_path: &Path,
+    ext_dir: &Path,
+    backup_dir: Option<&Path>,
+) -> Result<SystemState, String> {
+    let config = load_config(config_path).map_err(|e| e.to_string())?;
     let custom = config
         .custom_spotify_path
         .as_deref()
@@ -97,9 +111,9 @@ pub(crate) fn build_system_state_sync() -> Result<SystemState, String> {
         .filter(|s| !s.is_empty())
         .map(Path::new);
     let detection = sourcetify_patcher::detect_spotify(custom);
-    let backup = default_backup_dir()
-        .ok()
-        .and_then(|dir| read_backup_manifest(&dir));
+    let backup = backup_dir.and_then(read_backup_manifest);
+    let user_extensions =
+        sourcetify_patcher::list_user_extensions(ext_dir).map_err(|e| e.to_string())?;
 
     Ok(SystemState {
         app_version: env!("CARGO_PKG_VERSION").to_string(),
@@ -108,6 +122,7 @@ pub(crate) fn build_system_state_sync() -> Result<SystemState, String> {
         detection,
         backup,
         catalog: CatalogSnapshot::current(),
+        user_extensions,
     })
 }
 
@@ -305,15 +320,170 @@ pub async fn install_update(app: AppHandle, installer_path: String) -> Result<()
     Ok(())
 }
 
-/// Returns the compiled Sourcetify Studio version (`0.4.0`).
+/// Returns the compiled Sourcetify Studio version (`0.5.0`).
 #[tauri::command]
 pub fn get_app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
+pub(crate) fn save_user_extension_with(
+    config_path: &Path,
+    ext_dir: &Path,
+    backup_dir: Option<&Path>,
+    input: &SaveUserExtensionInput,
+) -> Result<SystemState, String> {
+    let saved =
+        sourcetify_patcher::save_user_extension(ext_dir, input).map_err(|e| e.to_string())?;
+    let mut cfg = load_config(config_path).map_err(|e| e.to_string())?;
+    if !cfg.enabled_user_extensions.iter().any(|id| id == &saved.id) {
+        cfg.enabled_user_extensions.push(saved.id);
+        save_patcher_config(config_path, &cfg).map_err(|e| e.to_string())?;
+    }
+    build_system_state_with(config_path, ext_dir, backup_dir)
+}
+
+pub(crate) fn import_user_extension_with(
+    config_path: &Path,
+    ext_dir: &Path,
+    backup_dir: Option<&Path>,
+    file_name: &str,
+    bytes: &[u8],
+) -> Result<SystemState, String> {
+    let imported = sourcetify_patcher::import_user_extension_bytes(ext_dir, file_name, bytes)
+        .map_err(|e| e.to_string())?;
+    let mut cfg = load_config(config_path).map_err(|e| e.to_string())?;
+    if !cfg
+        .enabled_user_extensions
+        .iter()
+        .any(|id| id == &imported.id)
+    {
+        cfg.enabled_user_extensions.push(imported.id);
+        save_patcher_config(config_path, &cfg).map_err(|e| e.to_string())?;
+    }
+    build_system_state_with(config_path, ext_dir, backup_dir)
+}
+
+pub(crate) fn delete_user_extension_with(
+    config_path: &Path,
+    ext_dir: &Path,
+    backup_dir: Option<&Path>,
+    id: &str,
+) -> Result<SystemState, String> {
+    sourcetify_patcher::delete_user_extension(ext_dir, id).map_err(|e| e.to_string())?;
+    let mut cfg = load_config(config_path).map_err(|e| e.to_string())?;
+    let before = cfg.enabled_user_extensions.len();
+    cfg.enabled_user_extensions.retain(|entry| entry != id);
+    if cfg.enabled_user_extensions.len() != before {
+        save_patcher_config(config_path, &cfg).map_err(|e| e.to_string())?;
+    }
+    build_system_state_with(config_path, ext_dir, backup_dir)
+}
+
+/// Lists all community extensions installed under `%LOCALAPPDATA%\Sourcetify\extensions`.
+#[tauri::command]
+pub async fn list_user_extensions() -> Result<Vec<UserExtensionInfo>, String> {
+    tokio::task::spawn_blocking(|| {
+        let dir = default_user_extensions_dir().map_err(|e| e.to_string())?;
+        sourcetify_patcher::list_user_extensions(&dir).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("failed to list user extensions: {e}"))?
+}
+
+/// Creates or updates a community extension, auto-enables it in config, and returns [`SystemState`].
+#[tauri::command]
+pub async fn save_user_extension(input: SaveUserExtensionInput) -> Result<SystemState, String> {
+    tokio::task::spawn_blocking(move || {
+        let config_path = default_config_path().map_err(|e| e.to_string())?;
+        let ext_dir = default_user_extensions_dir().map_err(|e| e.to_string())?;
+        let backup_dir = default_backup_dir().ok();
+        let state =
+            save_user_extension_with(&config_path, &ext_dir, backup_dir.as_deref(), &input)?;
+        info!(id = %input.id, "Saved and enabled community extension");
+        Ok(state)
+    })
+    .await
+    .map_err(|e| format!("failed to save user extension: {e}"))?
+}
+
+/// Imports a `.js` or `.zip` community extension bundle, auto-enables it, and returns [`SystemState`].
+#[tauri::command]
+pub async fn import_user_extension(
+    file_name: String,
+    bytes: Vec<u8>,
+) -> Result<SystemState, String> {
+    tokio::task::spawn_blocking(move || {
+        let config_path = default_config_path().map_err(|e| e.to_string())?;
+        let ext_dir = default_user_extensions_dir().map_err(|e| e.to_string())?;
+        let backup_dir = default_backup_dir().ok();
+        let state = import_user_extension_with(
+            &config_path,
+            &ext_dir,
+            backup_dir.as_deref(),
+            &file_name,
+            &bytes,
+        )?;
+        info!(file_name = %file_name, "Imported community extension");
+        Ok(state)
+    })
+    .await
+    .map_err(|e| format!("failed to import user extension: {e}"))?
+}
+
+/// Deletes a community extension from disk, removes it from `enabled_user_extensions`, and returns [`SystemState`].
+#[tauri::command]
+pub async fn delete_user_extension(id: String) -> Result<SystemState, String> {
+    tokio::task::spawn_blocking(move || {
+        let config_path = default_config_path().map_err(|e| e.to_string())?;
+        let ext_dir = default_user_extensions_dir().map_err(|e| e.to_string())?;
+        let backup_dir = default_backup_dir().ok();
+        let state = delete_user_extension_with(&config_path, &ext_dir, backup_dir.as_deref(), &id)?;
+        info!(id = %id, "Deleted community extension");
+        Ok(state)
+    })
+    .await
+    .map_err(|e| format!("failed to delete user extension: {e}"))?
+}
+
+/// Ensures `%LOCALAPPDATA%\Sourcetify\extensions` exists and opens it in the OS file explorer.
+#[tauri::command]
+pub async fn open_user_extensions_folder() -> Result<(), String> {
+    tokio::task::spawn_blocking(|| {
+        let dir = default_user_extensions_dir().map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(&dir)
+            .map_err(|e| format!("failed to create {}: {e}", dir.display()))?;
+        open::that(&dir).map_err(|e| format!("failed to open {}: {e}", dir.display()))
+    })
+    .await
+    .map_err(|e| format!("failed to open user extensions folder: {e}"))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static TEST_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+    struct TempRoot(PathBuf);
+
+    impl TempRoot {
+        fn new(label: &str) -> Self {
+            let id = TEST_COUNTER.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!(
+                "sourcetify_cmd_test_{label}_{}_{id}",
+                std::process::id()
+            ));
+            std::fs::create_dir_all(&path).expect("create temp dir");
+            Self(path)
+        }
+    }
+
+    impl Drop for TempRoot {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
 
     #[test]
     fn catalog_snapshot_exposes_all_v040_catalogs() {
@@ -325,6 +495,66 @@ mod tests {
         assert_eq!(cat.button_styles.len(), 7);
         assert_eq!(cat.profile_banners.len(), 10);
         assert_eq!(cat.pfp_frames.len(), 10);
+    }
+
+    #[test]
+    fn app_version_is_v050_and_matches_cargo_package() {
+        assert_eq!(get_app_version(), "0.5.0");
+        assert_eq!(get_app_version(), env!("CARGO_PKG_VERSION"));
+    }
+
+    #[test]
+    fn system_state_and_user_extension_lifecycle_auto_enables_and_cleans_up() {
+        let root = TempRoot::new("user_ext");
+        let cfg_path = root.0.join("config.json");
+        let ext_dir = root.0.join("extensions");
+
+        let initial = build_system_state_with(&cfg_path, &ext_dir, None).expect("initial state");
+        assert_eq!(initial.app_version, "0.5.0");
+        assert!(initial.user_extensions.is_empty());
+        assert!(initial.config.enabled_user_extensions.is_empty());
+
+        let saved_state = save_user_extension_with(
+            &cfg_path,
+            &ext_dir,
+            None,
+            &SaveUserExtensionInput {
+                id: String::from("now-playing-toast"),
+                name: String::from("Now Playing Toast"),
+                version: String::from("1.0.0"),
+                author: String::from("Tester"),
+                description: String::from("Shows track toast"),
+                js_code: String::from("Sourcetify.showToast('Hello');"),
+                css_code: String::from(".toast { color: #7fe3c4; }"),
+            },
+        )
+        .expect("save user extension");
+        assert_eq!(saved_state.user_extensions.len(), 1);
+        assert_eq!(
+            saved_state.config.enabled_user_extensions,
+            vec!["now-playing-toast"]
+        );
+
+        let js_plugin = b"// @name Quick Ping\n// @author Community\nSourcetify.showToast('Ping');";
+        let imported_state =
+            import_user_extension_with(&cfg_path, &ext_dir, None, "quick-ping.js", js_plugin)
+                .expect("import js plugin");
+        assert_eq!(imported_state.user_extensions.len(), 2);
+        assert!(
+            imported_state
+                .config
+                .enabled_user_extensions
+                .contains(&String::from("quick-ping"))
+        );
+
+        let after_delete =
+            delete_user_extension_with(&cfg_path, &ext_dir, None, "now-playing-toast")
+                .expect("delete user extension");
+        assert_eq!(after_delete.user_extensions.len(), 1);
+        assert_eq!(
+            after_delete.config.enabled_user_extensions,
+            vec!["quick-ping"]
+        );
     }
 
     #[test]

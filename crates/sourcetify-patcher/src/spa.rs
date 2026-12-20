@@ -9,10 +9,13 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::backup::compute_file_sha256;
 use crate::catalog::{
-    generate_customization_css_with_banner, generate_extensions_js_with_banner, generate_perf_css,
-    generate_theme_css, sanitize_banner_url,
+    generate_customization_css_with_banner, generate_extensions_js_with_plugins, generate_perf_css,
+    generate_theme_css, generate_user_extensions_css, sanitize_banner_url,
 };
 use crate::config::PatcherConfig;
+use crate::user_ext::{
+    UserExtensionInfo, default_user_extensions_dir, load_enabled_user_extensions,
+};
 use crate::{PatcherError, Result};
 
 pub const SOURCETIFY_START_MARKER: &str = "<!-- sourcetify:start -->";
@@ -310,9 +313,25 @@ pub fn patch_spa_with_assets(
     Ok(sha256)
 }
 
-/// Composes the combined `sourcetify/theme.css` payload, optionally downloads & embeds a CSP-immune
-/// custom banner image inside `xpui.spa`, and patches `spa_path` using `config`.
+/// Composes the combined `sourcetify/theme.css` payload, loads enabled community extensions from
+/// `%LOCALAPPDATA%\Sourcetify\extensions\`, optionally embeds a custom banner image, and patches `spa_path`.
 pub fn patch_spa_with_config(spa_path: &Path, config: &PatcherConfig) -> Result<String> {
+    let user_plugins = if config.enabled_user_extensions.is_empty() {
+        Vec::new()
+    } else {
+        default_user_extensions_dir()
+            .and_then(|dir| load_enabled_user_extensions(&dir, &config.enabled_user_extensions))
+            .unwrap_or_default()
+    };
+    patch_spa_with_config_and_plugins(spa_path, config, &user_plugins)
+}
+
+/// Variant of [`patch_spa_with_config`] accepting explicit [`UserExtensionInfo`] plugins.
+pub fn patch_spa_with_config_and_plugins(
+    spa_path: &Path,
+    config: &PatcherConfig,
+    user_plugins: &[UserExtensionInfo],
+) -> Result<String> {
     let fetched_banner = config
         .profile_banner_url
         .as_deref()
@@ -329,12 +348,14 @@ pub fn patch_spa_with_config(spa_path: &Path, config: &PatcherConfig) -> Result<
         config,
         embedded_web_path.as_deref(),
     ));
+    theme_css.push_str(&generate_user_extensions_css(user_plugins));
     let perf_css = generate_perf_css(
         &config.enabled_extensions,
         &config.motion_profile,
         config.reduced_motion,
     );
-    let extensions_js = generate_extensions_js_with_banner(config, embedded_web_path.as_deref());
+    let extensions_js =
+        generate_extensions_js_with_plugins(config, embedded_web_path.as_deref(), user_plugins);
 
     let extra_asset = match (&embedded_zip_rel, &fetched_banner) {
         (Some(path), Some((_, bytes))) => Some((path.as_str(), bytes.as_slice())),

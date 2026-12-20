@@ -7,6 +7,7 @@ pub mod config;
 pub mod detect;
 pub mod prefs;
 pub mod spa;
+pub mod user_ext;
 
 use std::path::Path;
 
@@ -21,7 +22,8 @@ pub use catalog::{
     ALL_BUTTON_STYLES, ALL_EXTENSIONS, ALL_MOTION_PROFILES, ALL_PFP_FRAMES, ALL_PLAYER_BAR_STYLES,
     ALL_PROFILE_BANNERS, ALL_THEMES, ElementStyleMeta, ExtensionMeta, MotionProfileMeta, ThemeMeta,
     generate_customization_css, generate_customization_css_with_banner, generate_extensions_js,
-    generate_extensions_js_with_banner, generate_perf_css, generate_theme_css, sanitize_banner_url,
+    generate_extensions_js_with_banner, generate_extensions_js_with_plugins, generate_perf_css,
+    generate_theme_css, generate_user_extensions_css, sanitize_banner_url,
 };
 pub use config::{
     DEFAULT_BUTTON_STYLE, DEFAULT_MOTION_PROFILE, DEFAULT_PFP_FRAME_STYLE,
@@ -37,7 +39,13 @@ pub use prefs::{is_developer_mode_enabled, set_developer_mode};
 pub use spa::{
     MAX_BANNER_IMAGE_BYTES, SOURCETIFY_END_MARKER, SOURCETIFY_START_MARKER, detect_image_extension,
     is_spa_patched, patch_index_html, patch_spa, patch_spa_with_assets, patch_spa_with_config,
-    read_spa_manifest_version, strip_index_html,
+    patch_spa_with_config_and_plugins, read_spa_manifest_version, strip_index_html,
+};
+pub use user_ext::{
+    MAX_PLUGIN_FILE_BYTES, MAX_ZIP_EXTRACTED_BYTES, SaveUserExtensionInput, UserExtensionInfo,
+    UserExtensionManifest, default_user_extensions_dir, delete_user_extension,
+    import_user_extension_bytes, list_user_extensions, load_enabled_user_extensions,
+    resolve_safe_entry, save_user_extension, validate_extension_id,
 };
 
 /// Patcher result alias.
@@ -98,6 +106,24 @@ pub fn apply_patch_to_detection(
     detection: &SpotifyDetection,
     backup_dir: &Path,
 ) -> Result<PatchApplyResult> {
+    let user_plugins = if config.enabled_user_extensions.is_empty() {
+        Vec::new()
+    } else {
+        default_user_extensions_dir()
+            .and_then(|dir| load_enabled_user_extensions(&dir, &config.enabled_user_extensions))
+            .unwrap_or_default()
+    };
+    apply_patch_to_detection_with_plugins(config, detection, backup_dir, &user_plugins)
+}
+
+/// Applies a Sourcetify patch against an explicit [`SpotifyDetection`], `backup_dir`, and
+/// pre-loaded community extensions slice.
+pub fn apply_patch_to_detection_with_plugins(
+    config: &PatcherConfig,
+    detection: &SpotifyDetection,
+    backup_dir: &Path,
+    user_plugins: &[UserExtensionInfo],
+) -> Result<PatchApplyResult> {
     let xpui_spa = detection.xpui_spa_path.as_deref().ok_or_else(|| {
         PatcherError::InvalidSpotifyPath("Apps\\xpui.spa path missing in detection".into())
     })?;
@@ -109,7 +135,7 @@ pub fn apply_patch_to_detection(
         detection.version.as_deref(),
     )?;
 
-    let patched_sha256 = patch_spa_with_config(xpui_spa, config)?;
+    let patched_sha256 = patch_spa_with_config_and_plugins(xpui_spa, config, user_plugins)?;
     let backup_manifest = record_patched_sha256(backup_dir, &patched_sha256)?;
 
     let dev_mode = config.enabled_extensions.iter().any(|e| e == "dev-tools");
@@ -383,5 +409,77 @@ mod tests {
             None,
         );
         assert_eq!(det_none.status, SpotifyInstallStatus::NotFound);
+    }
+
+    #[test]
+    fn user_extension_save_list_patch_spa_and_delete_lifecycle() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let ext_dir = root.path().join("extensions");
+        let spotify_dir = root.path().join("Spotify");
+        let xpui_path = spotify_dir.join("Apps").join("xpui.spa");
+        let backup_dir = root.path().join("backups");
+        let _ = create_mock_xpui_spa(&xpui_path, "1.3.13.400", "stock");
+
+        let saved = save_user_extension(
+            &ext_dir,
+            &SaveUserExtensionInput {
+                id: "track-toast".into(),
+                name: "Track Toast".into(),
+                version: "1.0.0".into(),
+                author: "community".into(),
+                description: "Displays track notifications".into(),
+                js_code: "Sourcetify.onDomChange(() => { const t = Sourcetify.getCurrentTrack(); if (t) Sourcetify.showToast(t.title); });".into(),
+                css_code: ".track-toast-badge { border: 1px solid #7fe3c4; }".into(),
+            },
+        )
+        .expect("save user extension");
+        assert_eq!(saved.id, "track-toast");
+
+        let listed = list_user_extensions(&ext_dir).expect("list");
+        assert_eq!(listed.len(), 1);
+
+        let cfg = PatcherConfig {
+            enabled_user_extensions: vec![String::from("track-toast")],
+            ..PatcherConfig::default()
+        };
+        let enabled = load_enabled_user_extensions(&ext_dir, &cfg.enabled_user_extensions)
+            .expect("load enabled");
+        let det = detect_spotify_with_candidates(
+            None,
+            std::slice::from_ref(&spotify_dir),
+            &[],
+            Some(&spotify_dir),
+            None,
+            None,
+        );
+        let _ = apply_patch_to_detection_with_plugins(&cfg, &det, &backup_dir, &enabled)
+            .expect("patch spa with user plugin");
+
+        {
+            let f = std::fs::File::open(&xpui_path).expect("open patched spa");
+            let mut zip = ZipArchive::new(f).expect("zip");
+            let mut theme = String::new();
+            zip.by_name("sourcetify/theme.css")
+                .expect("theme.css")
+                .read_to_string(&mut theme)
+                .expect("read theme");
+            assert!(theme.contains(".track-toast-badge"));
+
+            let mut js = String::new();
+            zip.by_name("sourcetify/extensions.js")
+                .expect("extensions.js")
+                .read_to_string(&mut js)
+                .expect("read js");
+            assert!(js.contains("window.__sourcetifyApi"));
+            assert!(js.contains("const __pluginId = \"track-toast\";"));
+            assert!(js.contains("Sourcetify.getCurrentTrack()"));
+        }
+
+        delete_user_extension(&ext_dir, "track-toast").expect("delete user ext");
+        assert!(
+            list_user_extensions(&ext_dir)
+                .expect("list after delete")
+                .is_empty()
+        );
     }
 }

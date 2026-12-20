@@ -1,21 +1,27 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
   Clock,
+  Code2,
   Copy,
   Cpu,
   Disc3,
   EyeOff,
+  FolderOpen,
   Gauge,
   Keyboard,
   Maximize2,
   Mic2,
   PanelLeftClose,
+  Pencil,
+  Plus,
   Search,
   Sparkles,
   Square,
   Terminal,
+  Trash2,
+  Upload,
   X,
   Zap,
 } from "lucide-react";
@@ -27,19 +33,35 @@ import {
   SPRING_MODAL,
   SPRING_SNAPPY,
 } from "../motion/springs";
+import {
+  UserExtensionModal,
+  type SaveUserExtensionInput,
+  type UserExtensionInfo,
+} from "./UserExtensionModal";
 
 export interface ExtensionsViewProps {
   extensions: readonly ExtensionMeta[];
   enabledExtensions: readonly string[];
+  userExtensions?: readonly UserExtensionInfo[];
+  enabledUserExtensions?: readonly string[];
   reducedMotion: boolean;
   isPatching: boolean;
   hasPendingChanges: boolean;
   onToggleExtension: (id: string) => void;
+  onToggleUserExtension?: (id: string) => void;
+  onSaveUserExtension?: (input: SaveUserExtensionInput) => void | Promise<void>;
+  onImportUserExtension?: (
+    fileName: string,
+    bytes: number[],
+  ) => void | Promise<void>;
+  onDeleteUserExtension?: (id: string) => void | Promise<void>;
+  onOpenUserExtensionsFolder?: () => void | Promise<void>;
   onApplyPatch: () => void;
 }
 
 const CATEGORIES = [
   "All",
+  "Community",
   "Anti-Lag",
   "Visual 120Hz",
   "Player & FX",
@@ -124,16 +146,28 @@ function impactBadgeColors(impact: string): { color: string; bg: string } {
 export function ExtensionsView({
   extensions,
   enabledExtensions,
+  userExtensions = [],
+  enabledUserExtensions = [],
   reducedMotion,
   isPatching,
   hasPendingChanges,
   onToggleExtension,
+  onToggleUserExtension,
+  onSaveUserExtension,
+  onImportUserExtension,
+  onDeleteUserExtension,
+  onOpenUserExtensionsFolder,
   onApplyPatch,
 }: ExtensionsViewProps) {
   const [query, setQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>("All");
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingExt, setEditingExt] = useState<UserExtensionInfo | null>(null);
+  const [isSavingUserExt, setIsSavingUserExt] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const filteredExtensions = useMemo(() => {
+  const filteredBuiltIns = useMemo(() => {
+    if (activeCategory === "Community") return [];
     const needle = query.trim().toLowerCase();
     return extensions.filter((ext) => {
       if (activeCategory !== "All" && ext.category !== activeCategory) {
@@ -148,6 +182,22 @@ export function ExtensionsView({
       );
     });
   }, [extensions, query, activeCategory]);
+
+  const filteredUserExts = useMemo(() => {
+    if (activeCategory !== "All" && activeCategory !== "Community") {
+      return [];
+    }
+    const needle = query.trim().toLowerCase();
+    return userExtensions.filter((ext) => {
+      if (!needle) return true;
+      return (
+        ext.name.toLowerCase().includes(needle) ||
+        ext.id.toLowerCase().includes(needle) ||
+        ext.author.toLowerCase().includes(needle) ||
+        ext.description.toLowerCase().includes(needle)
+      );
+    });
+  }, [userExtensions, query, activeCategory]);
 
   const springTransition = reducedMotion ? SPRING_INSTANT : SPRING_SNAPPY;
 
@@ -169,6 +219,31 @@ export function ExtensionsView({
     }
   };
 
+  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !onImportUserExtension) return;
+    const buffer = await file.arrayBuffer();
+    const bytes = Array.from(new Uint8Array(buffer));
+    await onImportUserExtension(file.name, bytes);
+  };
+
+  const handleSaveModal = async (input: SaveUserExtensionInput) => {
+    if (!onSaveUserExtension) return;
+    setIsSavingUserExt(true);
+    try {
+      await onSaveUserExtension(input);
+      setModalOpen(false);
+      setEditingExt(null);
+    } finally {
+      setIsSavingUserExt(false);
+    }
+  };
+
+  const totalEnabled =
+    enabledExtensions.length + enabledUserExtensions.length;
+  const totalAvailable = extensions.length + userExtensions.length;
+
   return (
     <div className="relative mx-auto flex w-full max-w-6xl flex-col gap-5 pb-24">
       {/* Header & Search Bar */}
@@ -177,7 +252,7 @@ export function ExtensionsView({
           <div className="flex flex-col gap-1">
             <div className="flex items-center gap-2.5">
               <h1 className="font-brand text-xl font-semibold tracking-tight text-fg">
-                Extensions & Anti-Lag Tweaks
+                Extensions & Community SDK
               </h1>
               <span
                 className="rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums"
@@ -186,16 +261,14 @@ export function ExtensionsView({
                   backgroundColor: "var(--accent-soft)",
                 }}
               >
-                {enabledExtensions.length} / {extensions.length} enabled
+                {totalEnabled} / {totalAvailable} enabled
               </span>
             </div>
             <p className="text-xs text-muted">
-              Toggle 14 lightweight CSS & JS modules compiled into{" "}
-              <code className="font-mono text-fg">sourcetify/perf.css</code> and{" "}
-              <code className="font-mono text-fg">
-                sourcetify/extensions.js
-              </code>
-              .
+              Toggle built-in Anti-Lag/FX modules or install custom{" "}
+              <code className="font-mono text-fg">.js</code> /{" "}
+              <code className="font-mono text-fg">.zip</code> plugins powered by{" "}
+              <code className="font-mono text-fg">window.__sourcetifyApi</code>.
             </p>
           </div>
 
@@ -205,7 +278,7 @@ export function ExtensionsView({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter extensions..."
+              placeholder="Filter built-in or community..."
               aria-label="Filter extensions"
               className="w-full rounded-xl py-2 pr-8 pl-8 text-xs text-fg placeholder:text-faint"
               style={{
@@ -244,6 +317,11 @@ export function ExtensionsView({
                   }}
                 >
                   {category}
+                  {category === "Community" && userExtensions.length > 0 && (
+                    <span className="ml-1.5 font-mono text-[10px] opacity-85">
+                      ({userExtensions.length})
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -291,139 +369,454 @@ export function ExtensionsView({
             </button>
           </div>
         </div>
+
+        {/* Community SDK Action Bar */}
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3"
+          style={{
+            backgroundColor: "var(--panel)",
+            border: "1px solid var(--line)",
+          }}
+        >
+          <div className="flex items-center gap-2.5">
+            <Code2 className="h-4 w-4" style={{ color: "var(--accent)" }} />
+            <div className="flex flex-col">
+              <span className="text-xs font-semibold text-fg">
+                Community Extensions SDK
+              </span>
+              <span className="text-[11px] text-muted">
+                Build or import custom JS/CSS plugins run inside isolated
+                error boundaries.
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".js,.zip"
+              onChange={(e) => {
+                void handleFileChange(e);
+              }}
+              className="hidden"
+            />
+
+            <button
+              type="button"
+              onClick={() => {
+                setEditingExt(null);
+                setModalOpen(true);
+              }}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold"
+              style={{
+                backgroundColor: "var(--accent)",
+                color: "var(--on-accent)",
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              New Extension
+            </button>
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-fg transition-colors"
+              style={{
+                backgroundColor: "var(--raised)",
+                border: "1px solid var(--line-strong)",
+              }}
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Import .js / .zip
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                void onOpenUserExtensionsFolder?.();
+              }}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:text-fg"
+              style={{
+                backgroundColor: "var(--raised)",
+                border: "1px solid var(--line)",
+              }}
+            >
+              <FolderOpen className="h-3.5 w-3.5" />
+              Open Folder
+            </button>
+          </div>
+        </div>
       </div>
 
-      {/* Bento Grid of Extension Cards */}
-      {filteredExtensions.length === 0 ? (
-        <div className="bento-card flex flex-col items-center justify-center gap-2 p-10 text-center">
-          <Search className="h-6 w-6 text-faint" />
-          <p className="text-sm font-medium text-fg">
-            No extensions match &ldquo;{query}&rdquo;
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              setQuery("");
-              setActiveCategory("All");
-            }}
-            className="mt-1 cursor-pointer rounded-lg px-3 py-1.5 text-xs text-muted hover:text-fg"
-            style={{
-              backgroundColor: "var(--raised)",
-              border: "1px solid var(--line)",
-            }}
-          >
-            Reset Filters
-          </button>
-        </div>
-      ) : (
-        <motion.div
-          variants={reducedMotion ? undefined : BENTO_STAGGER}
-          initial={reducedMotion ? false : "initial"}
-          animate="animate"
-          className="grid grid-cols-1 gap-4 md:grid-cols-2"
-        >
-          {filteredExtensions.map((ext) => {
-            const enabled = enabledExtensions.includes(ext.id);
-            const Icon = extensionIcon(ext.id);
-            const impact = impactBadgeColors(ext.impact_badge);
+      {/* Community Extensions Section (when All or Community selected) */}
+      {(activeCategory === "All" || activeCategory === "Community") && (
+        <section className="flex flex-col gap-3">
+          <div className="flex items-center justify-between px-1">
+            <h2 className="font-brand text-sm font-semibold text-fg">
+              Community Plugins ({filteredUserExts.length})
+            </h2>
+            <span className="font-mono text-[11px] text-faint">
+              %LOCALAPPDATA%\Sourcetify\extensions
+            </span>
+          </div>
 
-            return (
-              <motion.article
-                key={ext.id}
-                variants={reducedMotion ? undefined : BENTO_ITEM}
-                whileHover={reducedMotion ? undefined : { y: -2 }}
-                transition={springTransition}
-                className="bento-card flex flex-col justify-between gap-4 p-5 transition-colors"
+          {userExtensions.length === 0 ? (
+            <div className="bento-card flex flex-col items-center justify-between gap-3 p-6 text-center sm:flex-row sm:text-left">
+              <div className="flex items-center gap-3">
+                <div
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                  style={{
+                    backgroundColor: "var(--accent-soft)",
+                    border: "1px solid var(--line)",
+                  }}
+                >
+                  <Code2
+                    className="h-5 w-5"
+                    style={{ color: "var(--accent)" }}
+                  />
+                </div>
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-sm font-semibold text-fg">
+                    No community plugins installed yet
+                  </span>
+                  <span className="text-xs text-muted">
+                    Create one in the built-in SDK editor or import any{" "}
+                    <code className="font-mono text-fg">.js</code> /{" "}
+                    <code className="font-mono text-fg">.zip</code> plugin.
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingExt(null);
+                  setModalOpen(true);
+                }}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold"
                 style={{
-                  borderColor: enabled
-                    ? "color-mix(in srgb, var(--accent) 42%, transparent)"
-                    : "var(--line)",
+                  backgroundColor: "var(--raised)",
+                  color: "var(--fg)",
+                  border: "1px solid var(--line-strong)",
                 }}
               >
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex items-start gap-3">
-                    <div
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-                      style={{
-                        backgroundColor: enabled
-                          ? "var(--accent-soft)"
-                          : "var(--raised)",
-                        border: "1px solid var(--line)",
-                      }}
-                    >
-                      <Icon
-                        className="h-4.5 w-4.5"
-                        style={{
-                          color: enabled ? "var(--accent)" : "var(--muted)",
-                        }}
-                      />
-                    </div>
-
-                    <div className="flex flex-col gap-1">
-                      <h2 className="font-brand text-sm font-semibold text-fg">
-                        {ext.name}
-                      </h2>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          className="rounded-md px-2 py-0.5 font-mono text-[10px]"
-                          style={{
-                            color: "var(--muted)",
-                            backgroundColor: "var(--panel)",
-                            border: "1px solid var(--line)",
-                          }}
-                        >
-                          {ext.category}
-                        </span>
-                        <span
-                          className="rounded-md px-2 py-0.5 font-mono text-[10px] font-medium"
-                          style={{
-                            color: impact.color,
-                            backgroundColor: impact.bg,
-                            border: "1px solid var(--line)",
-                          }}
-                        >
-                          {ext.impact_badge}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 120Hz Spring Toggle Switch */}
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={enabled}
-                    aria-label={`Toggle ${ext.name}`}
-                    onClick={() => onToggleExtension(ext.id)}
-                    className="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors"
+                <Plus className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+                Create First Plugin
+              </button>
+            </div>
+          ) : filteredUserExts.length > 0 ? (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {filteredUserExts.map((ext) => {
+                const enabled = enabledUserExtensions.includes(ext.id);
+                return (
+                  <motion.article
+                    key={ext.id}
+                    whileHover={reducedMotion ? undefined : { y: -2 }}
+                    transition={springTransition}
+                    className="bento-card flex flex-col justify-between gap-4 p-5 transition-colors"
                     style={{
-                      backgroundColor: enabled
-                        ? "var(--accent)"
-                        : "var(--raised)",
-                      border: `1px solid ${enabled ? "var(--accent)" : "var(--line-strong)"}`,
+                      borderColor: enabled
+                        ? "color-mix(in srgb, var(--accent) 42%, transparent)"
+                        : "var(--line)",
                     }}
                   >
-                    <motion.span
-                      className="block h-4.5 w-4.5 rounded-full"
-                      animate={{ x: enabled ? 20 : 0 }}
-                      transition={springTransition}
-                      style={{
-                        backgroundColor: enabled
-                          ? "var(--on-accent)"
-                          : "var(--fg)",
-                      }}
-                    />
-                  </button>
-                </div>
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex items-start gap-3">
+                        <div
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                          style={{
+                            backgroundColor: enabled
+                              ? "var(--accent-soft)"
+                              : "var(--raised)",
+                            border: "1px solid var(--line)",
+                          }}
+                        >
+                          <Code2
+                            className="h-4.5 w-4.5"
+                            style={{
+                              color: enabled ? "var(--accent)" : "var(--muted)",
+                            }}
+                          />
+                        </div>
 
-                <p className="text-xs leading-relaxed text-muted">
-                  {ext.description}
-                </p>
-              </motion.article>
-            );
-          })}
-        </motion.div>
+                        <div className="flex flex-col gap-1">
+                          <h3 className="font-brand text-sm font-semibold text-fg">
+                            {ext.name}
+                          </h3>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className="rounded-md px-2 py-0.5 font-mono text-[10px]"
+                              style={{
+                                color: "var(--accent)",
+                                backgroundColor: "var(--accent-soft)",
+                                border: "1px solid var(--line)",
+                              }}
+                            >
+                              Community
+                            </span>
+                            <span
+                              className="rounded-md px-2 py-0.5 font-mono text-[10px]"
+                              style={{
+                                color: "var(--fg)",
+                                backgroundColor: "var(--panel)",
+                                border: "1px solid var(--line)",
+                              }}
+                            >
+                              v{ext.version}
+                            </span>
+                            <span
+                              className="rounded-md px-2 py-0.5 font-mono text-[10px]"
+                              style={{
+                                color: "var(--muted)",
+                                backgroundColor: "var(--raised)",
+                                border: "1px solid var(--line)",
+                              }}
+                            >
+                              @{ext.author}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={enabled}
+                        aria-label={`Toggle ${ext.name}`}
+                        onClick={() => onToggleUserExtension?.(ext.id)}
+                        className="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors"
+                        style={{
+                          backgroundColor: enabled
+                            ? "var(--accent)"
+                            : "var(--raised)",
+                          border: `1px solid ${
+                            enabled ? "var(--accent)" : "var(--line-strong)"
+                          }`,
+                        }}
+                      >
+                        <motion.span
+                          className="block h-4.5 w-4.5 rounded-full"
+                          animate={{ x: enabled ? 20 : 0 }}
+                          transition={springTransition}
+                          style={{
+                            backgroundColor: enabled
+                              ? "var(--on-accent)"
+                              : "var(--fg)",
+                          }}
+                        />
+                      </button>
+                    </div>
+
+                    <p className="text-xs leading-relaxed text-muted">
+                      {ext.description || "Custom community plugin."}
+                    </p>
+
+                    <div
+                      className="flex items-center justify-between gap-2 pt-2"
+                      style={{ borderTop: "1px solid var(--line)" }}
+                    >
+                      <span className="truncate font-mono text-[10px] text-faint">
+                        {ext.id}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingExt(ext);
+                            setModalOpen(true);
+                          }}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium text-fg"
+                          style={{
+                            backgroundColor: "var(--raised)",
+                            border: "1px solid var(--line)",
+                          }}
+                        >
+                          <Pencil className="h-3 w-3" />
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void onDeleteUserExtension?.(ext.id);
+                          }}
+                          aria-label={`Delete ${ext.name}`}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium"
+                          style={{
+                            color: "var(--bad)",
+                            backgroundColor:
+                              "color-mix(in srgb, var(--bad) 10%, transparent)",
+                            border: "1px solid var(--line)",
+                          }}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  </motion.article>
+                );
+              })}
+            </div>
+          ) : null}
+        </section>
       )}
+
+      {/* Built-In Extensions Bento Grid */}
+      {activeCategory !== "Community" && (
+        <section className="flex flex-col gap-3">
+          {activeCategory === "All" && (
+            <h2 className="px-1 font-brand text-sm font-semibold text-fg">
+              Built-In Modules ({filteredBuiltIns.length})
+            </h2>
+          )}
+
+          {filteredBuiltIns.length === 0 ? (
+            <div className="bento-card flex flex-col items-center justify-center gap-2 p-10 text-center">
+              <Search className="h-6 w-6 text-faint" />
+              <p className="text-sm font-medium text-fg">
+                No extensions match &ldquo;{query}&rdquo;
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  setActiveCategory("All");
+                }}
+                className="mt-1 cursor-pointer rounded-lg px-3 py-1.5 text-xs text-muted hover:text-fg"
+                style={{
+                  backgroundColor: "var(--raised)",
+                  border: "1px solid var(--line)",
+                }}
+              >
+                Reset Filters
+              </button>
+            </div>
+          ) : (
+            <motion.div
+              variants={reducedMotion ? undefined : BENTO_STAGGER}
+              initial={reducedMotion ? false : "initial"}
+              animate="animate"
+              className="grid grid-cols-1 gap-4 md:grid-cols-2"
+            >
+              {filteredBuiltIns.map((ext) => {
+                const enabled = enabledExtensions.includes(ext.id);
+                const Icon = extensionIcon(ext.id);
+                const impact = impactBadgeColors(ext.impact_badge);
+
+                return (
+                  <motion.article
+                    key={ext.id}
+                    variants={reducedMotion ? undefined : BENTO_ITEM}
+                    whileHover={reducedMotion ? undefined : { y: -2 }}
+                    transition={springTransition}
+                    className="bento-card flex flex-col justify-between gap-4 p-5 transition-colors"
+                    style={{
+                      borderColor: enabled
+                        ? "color-mix(in srgb, var(--accent) 42%, transparent)"
+                        : "var(--line)",
+                    }}
+                  >
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex items-start gap-3">
+                        <div
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                          style={{
+                            backgroundColor: enabled
+                              ? "var(--accent-soft)"
+                              : "var(--raised)",
+                            border: "1px solid var(--line)",
+                          }}
+                        >
+                          <Icon
+                            className="h-4.5 w-4.5"
+                            style={{
+                              color: enabled ? "var(--accent)" : "var(--muted)",
+                            }}
+                          />
+                        </div>
+
+                        <div className="flex flex-col gap-1">
+                          <h3 className="font-brand text-sm font-semibold text-fg">
+                            {ext.name}
+                          </h3>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className="rounded-md px-2 py-0.5 font-mono text-[10px]"
+                              style={{
+                                color: "var(--muted)",
+                                backgroundColor: "var(--panel)",
+                                border: "1px solid var(--line)",
+                              }}
+                            >
+                              {ext.category}
+                            </span>
+                            <span
+                              className="rounded-md px-2 py-0.5 font-mono text-[10px] font-medium"
+                              style={{
+                                color: impact.color,
+                                backgroundColor: impact.bg,
+                                border: "1px solid var(--line)",
+                              }}
+                            >
+                              {ext.impact_badge}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* 120Hz Spring Toggle Switch */}
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={enabled}
+                        aria-label={`Toggle ${ext.name}`}
+                        onClick={() => onToggleExtension(ext.id)}
+                        className="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors"
+                        style={{
+                          backgroundColor: enabled
+                            ? "var(--accent)"
+                            : "var(--raised)",
+                          border: `1px solid ${
+                            enabled ? "var(--accent)" : "var(--line-strong)"
+                          }`,
+                        }}
+                      >
+                        <motion.span
+                          className="block h-4.5 w-4.5 rounded-full"
+                          animate={{ x: enabled ? 20 : 0 }}
+                          transition={springTransition}
+                          style={{
+                            backgroundColor: enabled
+                              ? "var(--on-accent)"
+                              : "var(--fg)",
+                          }}
+                        />
+                      </button>
+                    </div>
+
+                    <p className="text-xs leading-relaxed text-muted">
+                      {ext.description}
+                    </p>
+                  </motion.article>
+                );
+              })}
+            </motion.div>
+          )}
+        </section>
+      )}
+
+      {/* Community Extension Create/Edit Modal */}
+      <UserExtensionModal
+        open={modalOpen}
+        editingExtension={editingExt}
+        reducedMotion={reducedMotion}
+        isSaving={isSavingUserExt}
+        onClose={() => {
+          setModalOpen(false);
+          setEditingExt(null);
+        }}
+        onSave={handleSaveModal}
+      />
 
       {/* Sticky Bottom Apply Changes Bar when dirty */}
       <AnimatePresence>

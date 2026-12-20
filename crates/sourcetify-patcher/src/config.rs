@@ -52,6 +52,7 @@ pub struct PatcherConfig {
     pub profile_banner_preset: String,
     pub profile_banner_url: Option<String>,
     pub pfp_frame_style: String,
+    pub enabled_user_extensions: Vec<String>,
 }
 
 impl Default for PatcherConfig {
@@ -72,6 +73,7 @@ impl Default for PatcherConfig {
             profile_banner_preset: String::from(DEFAULT_PROFILE_BANNER_PRESET),
             profile_banner_url: None,
             pfp_frame_style: String::from(DEFAULT_PFP_FRAME_STYLE),
+            enabled_user_extensions: Vec::new(),
         }
     }
 }

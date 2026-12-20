@@ -31,6 +31,11 @@ pub fn run() {
             commands::download_update,
             commands::install_update,
             commands::get_app_version,
+            commands::list_user_extensions,
+            commands::save_user_extension,
+            commands::import_user_extension,
+            commands::delete_user_extension,
+            commands::open_user_extensions_folder,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Sourcetify Tauri application");

@@ -90,8 +90,10 @@ export function DashboardView({
   const activePfpFrame =
     catalog.pfp_frames.find((f) => f.id === config.pfp_frame_style) ??
     catalog.pfp_frames[0];
-  const activeExtensionCount = config.enabled_extensions.length;
-  const totalExtensionCount = catalog.extensions.length;
+  const activeExtensionCount =
+    config.enabled_extensions.length + config.enabled_user_extensions.length;
+  const totalExtensionCount =
+    catalog.extensions.length + state.user_extensions.length;
 
   const antiLagPresetAlreadyActive =
     RECOMMENDED_ANTI_LAG_IDS.every((id) =>

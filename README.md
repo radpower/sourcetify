@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>Sourcetify v0.4.0 — Spicetify-Style Pure-Rust Spotify Patcher, 14-Theme Pop Culture Customizer &amp; 120Hz Tauri v2 Studio for Windows.</strong>
+  <strong>Sourcetify v0.5.0 — Spicetify-Style Pure-Rust Spotify Patcher, Community Extensions SDK &amp; 120Hz Tauri v2 Studio for Windows.</strong>
 </p>
 
 <p align="center">
@@ -20,7 +20,7 @@ Sourcetify transforms the official Windows Spotify Desktop client (`v1.3.13+`) w
 
 ---
 
-## Key Features (v0.4.0)
+## Key Features (v0.5.0)
 
 ### 1. Pure-Rust Spicetify-Style Patcher (`crates/sourcetify-patcher`)
 - **Spotify `v1.3.13+` Encore & Runtime Override Engine**: Injects root-relative `/sourcetify/theme.css`, `/sourcetify/perf.css`, and `/sourcetify/extensions.js`, overrides `.encore-dark-theme` / `.encore-bright-accent-set` CSS tokens, dynamically tags Spotify DOM elements (`[data-testid="now-playing-bar"]`, `[data-testid="progress-bar"]`, play buttons, profile header, and avatar), and maintains a debounced `MutationObserver` runtime `<style id="sourcetify-runtime-override">` so lazy chunks never override Sourcetify.
@@ -53,7 +53,12 @@ Sourcetify transforms the official Windows Spotify Desktop client (`v1.3.13+`) w
 - **120Hz `framer-motion` Physics & Live `FpsBadge`**: GPU-composited springs (`transform` / `opacity` only), an interactive **120Hz Motion Lab**, and an optional live `requestAnimationFrame` FPS & frame-time (`ms`) HUD pill.
 - **Frameless Windows 11 Titlebar**: Custom window controls (`minimize`, `maximize`, `close`, drag region) and responsive Bento workspace (`Dashboard`, `Themes`, `Customizer`, `Extensions`, `120Hz Motion`, `Updates & Settings`).
 
-### 5. Windows Installer & GitHub Auto-Updater
+### 5. Community Extensions SDK (`docs/COMMUNITY_EXTENSIONS.md`)
+- **Drop-In & In-App Plugin Studio**: Manage plugins in `%LOCALAPPDATA%\Sourcetify\extensions\` or directly inside the **Extensions** tab (`+ New Extension` editor with starter templates, `Import .js / .zip`, and `Open Folder`).
+- **Multiple Packaging Formats**: Supports folder plugins (`manifest.json` + `index.js` + optional `style.css`), single-file `.js` plugins with `// @name` / `// @author` / `// @description` header comments, and shareable `.zip` bundles (with kebab-case ID, path-traversal, and zip-slip security validation).
+- **Isolated `window.__sourcetifyApi` SDK**: Every enabled community plugin runs inside an error-boundary IIFE with `onDomChange`, `getCurrentTrack`, `addPlayerWidget`, `injectCss`, and `showToast` — see the full guide in [`docs/COMMUNITY_EXTENSIONS.md`](docs/COMMUNITY_EXTENSIONS.md).
+
+### 6. Windows Installer & GitHub Auto-Updater
 - **`Sourcetify-Setup.exe` (`crates/sourcetify-installer`)**: Per-user installation into `%LOCALAPPDATA%\Programs\Sourcetify` (zero UAC prompt), Start Menu & Desktop shortcuts, Windows Add/Remove Programs uninstaller, and `--silent`, `--update`, and `--uninstall` CLI modes. An Inno Setup 6 script is also provided at [`installer/sourcetify.iss`](installer/sourcetify.iss).
 - **GitHub Auto-Updater (`crates/sourcetify-updater`)**: Non-blocking release checks against [`radpower/sourcetify/releases`](https://github.com/radpower/sourcetify/releases), streaming download progress, SHA-256 verification, and 1-click **Install & Restart** (`--update`).
 
@@ -68,6 +73,7 @@ Sourcetify transforms the official Windows Spotify Desktop client (`v1.3.13+`) w
 - `ui/` — React 19 + TypeScript + Vite + Tailwind CSS v4 + Framer Motion Studio frontend
 
 For technical details, see:
+- [Community Extensions SDK Guide](docs/COMMUNITY_EXTENSIONS.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Phase Plan & Checklist](docs/PHASES.md)
 - [Release Checklist](docs/RELEASE_CHECKLIST.md)

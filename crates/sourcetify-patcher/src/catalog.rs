@@ -1,6 +1,7 @@
 use serde::Serialize;
 
 use crate::config::PatcherConfig;
+use crate::user_ext::UserExtensionInfo;
 
 /// Theme catalog metadata shared with UI and IPC.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -1696,21 +1697,47 @@ a[href*="/premium"],
     css
 }
 
+/// Combines enabled community plugin CSS blocks into an annotated stylesheet section.
+#[must_use]
+pub fn generate_user_extensions_css(user_plugins: &[UserExtensionInfo]) -> String {
+    let mut out = String::new();
+    for plugin in user_plugins {
+        if plugin.css_code.trim().is_empty() {
+            continue;
+        }
+        out.push_str(&format!(
+            "\n/* Community Extension CSS: {} ({}) */\n{}\n",
+            plugin.id, plugin.name, plugin.css_code
+        ));
+    }
+    out
+}
+
 /// Generates `sourcetify/extensions.js` with default external banner URL handling.
 #[must_use]
 pub fn generate_extensions_js(config: &PatcherConfig) -> String {
-    generate_extensions_js_with_banner(config, None)
+    generate_extensions_js_with_plugins(config, None, &[])
 }
 
-/// Generates `sourcetify/extensions.js` (v0.4.0) with:
-/// - `<style id="sourcetify-runtime-override">` kept at the end of `document.head`
-/// - Spotify 1.3.13 DOM tagger (`.sourcetify-npb`, `.sourcetify-progress-*`, `.sourcetify-npb-cover`,
-///   `.sourcetify-play-btn`, `.sourcetify-profile-banner`, `.sourcetify-pfp-avatar`)
-/// - Runtime extension hooks (`mini-eq-visualizer`, `copy-track-shortcut`, `immersive-fullscreen`, `hide-podcasts-audiobooks`)
+/// Generates `sourcetify/extensions.js` with an optional embedded banner path.
 #[must_use]
 pub fn generate_extensions_js_with_banner(
     config: &PatcherConfig,
     embedded_banner_path: Option<&str>,
+) -> String {
+    generate_extensions_js_with_plugins(config, embedded_banner_path, &[])
+}
+
+/// Generates `sourcetify/extensions.js` (v0.5.0) with:
+/// - `<style id="sourcetify-runtime-override">` kept at the end of `document.head`
+/// - Spotify 1.3.13 DOM tagger (`.sourcetify-npb`, `.sourcetify-progress-*`, `.sourcetify-npb-cover`,
+///   `.sourcetify-play-btn`, `.sourcetify-profile-banner`, `.sourcetify-pfp-avatar`)
+/// - `window.__sourcetifyApi` & `window.Sourcetify` Community SDK + isolated plugin IIFEs
+#[must_use]
+pub fn generate_extensions_js_with_plugins(
+    config: &PatcherConfig,
+    embedded_banner_path: Option<&str>,
+    user_plugins: &[UserExtensionInfo],
 ) -> String {
     let has = |id: &str| config.enabled_extensions.iter().any(|ext| ext == id);
     let clean_bloat = has("clean-bloat");
@@ -1722,6 +1749,8 @@ pub fn generate_extensions_js_with_banner(
     let immersive_fs = has("immersive-fullscreen");
     let exts_json =
         serde_json::to_string(&config.enabled_extensions).unwrap_or_else(|_| String::from("[]"));
+    let user_exts_json = serde_json::to_string(&config.enabled_user_extensions)
+        .unwrap_or_else(|_| String::from("[]"));
 
     let mut combined_css = generate_theme_css(&config.theme_id, &config.custom_css);
     combined_css.push('\n');
@@ -1735,16 +1764,31 @@ pub fn generate_extensions_js_with_banner(
         &config.motion_profile,
         config.reduced_motion,
     ));
+    combined_css.push_str(&generate_user_extensions_css(user_plugins));
     let runtime_css_json =
         serde_json::to_string(&combined_css).unwrap_or_else(|_| String::from("\"\""));
 
+    let mut plugin_blocks = String::new();
+    for plugin in user_plugins {
+        if plugin.js_code.trim().is_empty() {
+            continue;
+        }
+        let id_json = serde_json::to_string(&plugin.id).unwrap_or_else(|_| String::from("\"\""));
+        plugin_blocks.push_str(&format!(
+            "\n  // Community Plugin: {id}\n  (function (Sourcetify) {{\n    const __pluginId = {id_json};\n    try {{\n{code}\n    }} catch (err) {{\n      console.error(\"[Sourcetify Plugin]\", __pluginId, err);\n    }}\n  }})(window.__sourcetifyApi);\n",
+            id = plugin.id,
+            id_json = id_json,
+            code = plugin.js_code,
+        ));
+    }
+
     format!(
-        r#"// Sourcetify Runtime Extensions (v0.4.0)
+        r#"// Sourcetify Runtime Extensions & Community SDK (v0.5.0)
 (function () {{
   "use strict";
   const RUNTIME_CSS = {runtime_css_json};
   const meta = {{
-    version: "0.4.0",
+    version: "0.5.0",
     themeId: {theme:?},
     motionProfile: {motion:?},
     playerBarStyle: {play_bar:?},
@@ -1752,9 +1796,12 @@ pub fn generate_extensions_js_with_banner(
     profileBannerPreset: {banner:?},
     pfpFrameStyle: {pfp:?},
     enabledExtensions: {exts_json},
+    enabledUserExtensions: {user_exts_json},
     devTools: {dev_tools}
   }};
   window.__sourcetify = meta;
+
+  const domCallbacks = new Set();
 
   const ensureRuntimeStyle = () => {{
     if (!document.head) return;
@@ -1805,6 +1852,96 @@ pub fn generate_extensions_js_with_banner(
     }});
   }};
 
+  const getCurrentTrack = () => {{
+    const scope =
+      document.querySelector('[data-testid="now-playing-widget-v2"]') ||
+      document.querySelector('[data-testid="now-playing-widget"]') ||
+      document;
+    const title = scope.querySelector('[data-testid="context-item-info-title"]')?.textContent?.trim();
+    if (!title) return null;
+    const artist = scope.querySelector('[data-testid="context-item-info-subtitles"]')?.textContent?.trim() || "";
+    return {{ title, artist }};
+  }};
+
+  const injectCss = (id, css) => {{
+    if (!document.head || !id) return null;
+    const domId = `sourcetify-plugin-css-${{String(id).replace(/[^a-zA-Z0-9_-]/g, "")}}`;
+    let el = document.getElementById(domId);
+    if (!el) {{
+      el = document.createElement("style");
+      el.id = domId;
+      document.head.appendChild(el);
+    }}
+    el.textContent = String(css || "");
+    return el;
+  }};
+
+  const addPlayerWidget = (id, el) => {{
+    const bar = document.querySelector('[data-testid="now-playing-bar"]');
+    if (!bar || !id || !(el instanceof HTMLElement)) return false;
+    const safeId = String(id).replace(/[^a-zA-Z0-9_-]/g, "");
+    if (bar.querySelector(`[data-sourcetify-widget-id="${{safeId}}"]`)) return false;
+    el.setAttribute("data-sourcetify-widget-id", safeId);
+    const target =
+      bar.querySelector('[data-testid="now-playing-widget-v2"]') ||
+      bar.querySelector('[data-testid="now-playing-widget"]') ||
+      bar;
+    target.appendChild(el);
+    return true;
+  }};
+
+  const showToast = (text) => {{
+    if (!document.body || !text) return;
+    let host = document.getElementById("sourcetify-toast-host");
+    if (!host) {{
+      host = document.createElement("div");
+      host.id = "sourcetify-toast-host";
+      host.style.cssText =
+        "position:fixed;bottom:104px;right:20px;z-index:99999;display:flex;flex-direction:column;gap:8px;pointer-events:none;";
+      document.body.appendChild(host);
+    }}
+    const toast = document.createElement("div");
+    toast.textContent = String(text);
+    toast.style.cssText =
+      "padding:8px 14px;border-radius:10px;background:var(--spice-card,#0a0a0a);color:var(--spice-text,#f4f4f4);border:1px solid var(--sourcetify-accent,#7fe3c4);font-size:12px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,0.45);opacity:0;transform:translateY(6px);transition:opacity 150ms ease,transform 150ms ease;";
+    host.appendChild(toast);
+    requestAnimationFrame(() => {{
+      toast.style.opacity = "1";
+      toast.style.transform = "translateY(0)";
+    }});
+    window.setTimeout(() => {{
+      toast.style.opacity = "0";
+      toast.style.transform = "translateY(6px)";
+      window.setTimeout(() => toast.remove(), 180);
+    }}, 2600);
+  }};
+
+  const onDomChange = (fn) => {{
+    if (typeof fn !== "function") return () => {{}};
+    domCallbacks.add(fn);
+    if (document.readyState !== "loading") {{
+      try {{
+        fn();
+      }} catch (err) {{
+        console.error("[Sourcetify SDK]", err);
+      }}
+    }}
+    return () => domCallbacks.delete(fn);
+  }};
+
+  const sdk = Object.freeze({{
+    version: "0.5.0",
+    themeId: meta.themeId,
+    config: meta,
+    onDomChange,
+    getCurrentTrack,
+    addPlayerWidget,
+    injectCss,
+    showToast
+  }});
+  window.__sourcetifyApi = sdk;
+  window.Sourcetify = sdk;
+
   const ensureDomHooks = () => {{
     ensureRuntimeStyle();
     tagSpotifyDom();
@@ -1845,6 +1982,14 @@ pub fn generate_extensions_js_with_banner(
         widget.appendChild(eq);
       }}
     }}
+
+    domCallbacks.forEach((cb) => {{
+      try {{
+        cb();
+      }} catch (err) {{
+        console.error("[Sourcetify Plugin onDomChange]", err);
+      }}
+    }});
   }};
 
   let hookTimer = null;
@@ -1892,12 +2037,11 @@ pub fn generate_extensions_js_with_banner(
     }}
 
     if ({copy_track} && (ev.ctrlKey || ev.metaKey) && ev.shiftKey && ev.key.toLowerCase() === "c") {{
-      const title = document.querySelector('[data-testid="context-item-info-title"]')?.textContent?.trim();
-      const artist = document.querySelector('[data-testid="context-item-info-subtitles"]')?.textContent?.trim();
-      if (title && navigator.clipboard?.writeText) {{
+      const current = getCurrentTrack();
+      if (current && navigator.clipboard?.writeText) {{
         ev.preventDefault();
-        const text = artist ? `${{title}} - ${{artist}}` : title;
-        navigator.clipboard.writeText(text).catch(() => {{}});
+        const text = current.artist ? `${{current.title}} - ${{current.artist}}` : current.title;
+        navigator.clipboard.writeText(text).then(() => showToast(`Copied: ${{text}}`)).catch(() => {{}});
       }}
     }}
 
@@ -1905,6 +2049,7 @@ pub fn generate_extensions_js_with_banner(
       document.documentElement.classList.toggle("sourcetify-cinema-mode");
     }}
   }});
+{plugin_blocks}
 }})();
 "#,
         runtime_css_json = runtime_css_json,
@@ -1915,6 +2060,7 @@ pub fn generate_extensions_js_with_banner(
         banner = config.profile_banner_preset,
         pfp = config.pfp_frame_style,
         exts_json = exts_json,
+        user_exts_json = user_exts_json,
         dev_tools = dev_tools,
         clean_bloat = clean_bloat,
         power_shortcuts = power_shortcuts,
@@ -1922,6 +2068,7 @@ pub fn generate_extensions_js_with_banner(
         copy_track = copy_track,
         hide_podcasts = hide_podcasts,
         immersive_fs = immersive_fs,
+        plugin_blocks = plugin_blocks,
     )
 }
 
@@ -2029,7 +2176,13 @@ mod tests {
             ..PatcherConfig::default()
         };
         let js = generate_extensions_js(&cfg);
-        assert!(js.contains("version: \"0.4.0\""));
+        assert!(js.contains("version: \"0.5.0\""));
+        assert!(js.contains("window.__sourcetifyApi"));
+        assert!(js.contains("window.Sourcetify = sdk"));
+        assert!(js.contains("addPlayerWidget"));
+        assert!(js.contains("getCurrentTrack"));
+        assert!(js.contains("injectCss"));
+        assert!(js.contains("showToast"));
         assert!(js.contains("sourcetify-runtime-override"));
         assert!(js.contains("sourcetify-npb"));
         assert!(js.contains("sourcetify-play-btn"));
@@ -2039,5 +2192,22 @@ mod tests {
         assert!(js.contains("sourcetify-cinema-mode"));
         assert!(js.contains("navigator.clipboard?.writeText"));
         assert!(js.contains("window.history.back()"));
+
+        let plugin = UserExtensionInfo {
+            id: "hello-plugin".into(),
+            name: "Hello Plugin".into(),
+            version: "1.0.0".into(),
+            author: "Tester".into(),
+            description: "Demo".into(),
+            category: "Community".into(),
+            js_code: "Sourcetify.showToast('Hello');".into(),
+            css_code: ".hello-plugin { color: red; }".into(),
+            folder_path: "/tmp/hello-plugin".into(),
+        };
+        let plugin_js = generate_extensions_js_with_plugins(&cfg, None, &[plugin]);
+        assert!(plugin_js.contains("const __pluginId = \"hello-plugin\";"));
+        assert!(plugin_js.contains("Sourcetify.showToast('Hello');"));
+        assert!(plugin_js.contains(".hello-plugin { color: red; }"));
+        assert!(plugin_js.contains("catch (err)"));
     }
 }
