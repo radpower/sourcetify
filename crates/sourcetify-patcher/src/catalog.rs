@@ -806,20 +806,31 @@ body,
 .main-yourLibraryX-libraryContainer,
 aside[aria-label="Your Library"] {{
   background-color: {sidebar} !important;
-  border-right: 1px solid {border} !important;
 }}
 
 .Root__now-playing-bar,
 footer[data-testid="now-playing-bar"],
 .sourcetify-npb {{
   background-color: {sidebar} !important;
-  border-top: 1px solid {border} !important;
 }}
 
 .main-card-card,
 [data-testid="card"] {{
+  background-color: transparent !important;
+  border-radius: 8px !important;
+  transition: background-color 140ms ease !important;
+}}
+
+.main-card-card:hover,
+[data-testid="card"]:hover {{
   background-color: {surface} !important;
-  border: 1px solid {border} !important;
+}}
+
+button[data-testid="control-button-playpause"] > span,
+button[data-testid="play-button"] > span,
+.sourcetify-play-btn > span {{
+  background-color: {accent} !important;
+  color: {on_accent} !important;
 }}
 
 button[data-testid="control-button-playpause"],
@@ -827,6 +838,7 @@ button[data-testid="play-button"],
 .sourcetify-play-btn {{
   background-color: {accent} !important;
   color: {on_accent} !important;
+  border-radius: 9999px !important;
 }}
 "#,
         scheme = v.color_scheme,
@@ -1240,11 +1252,11 @@ button[data-testid="play-button"],
     // 3. Profile Banner (embedded CSP-immune /sourcetify/custom-banner.<ext> first, else preset gradient)
     let banner_bg = if let Some(local_path) = embedded_banner_path {
         Some(format!(
-            "linear-gradient(180deg, rgba(0,0,0,0.22) 0%, rgba(0,0,0,0.42) 60%, var(--spice-main, #000000) 100%), url(\"{local_path}\") center 25% / cover no-repeat"
+            "linear-gradient(180deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.38) 58%, var(--spice-main, #000000) 100%), url(\"{local_path}\") center 25% / cover no-repeat"
         ))
     } else if let Some(safe_url) = sanitize_banner_url(config.profile_banner_url.as_deref()) {
         Some(format!(
-            "linear-gradient(180deg, rgba(0,0,0,0.22) 0%, rgba(0,0,0,0.42) 60%, var(--spice-main, #000000) 100%), url(\"{safe_url}\") center 25% / cover no-repeat"
+            "linear-gradient(180deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.38) 58%, var(--spice-main, #000000) 100%), url(\"{safe_url}\") center 25% / cover no-repeat"
         ))
     } else {
         match config.profile_banner_preset.as_str() {
@@ -1283,11 +1295,14 @@ button[data-testid="play-button"],
     if let Some(bg) = banner_bg {
         css.push_str(&format!(
             r#"
-/* Profile Banner */
+/* Profile Banner (Spotify v1.3.13 entity-header safe) */
 .sourcetify-profile-banner,
 [data-testid="profile-header"] .main-entityHeader-background {{
   position: relative !important;
   overflow: hidden !important;
+  min-height: 260px !important;
+  padding-top: 28px !important;
+  padding-bottom: 24px !important;
   background: {bg} !important;
   background-image: {bg} !important;
   background-size: cover !important;
@@ -1295,21 +1310,49 @@ button[data-testid="play-button"],
   background-repeat: no-repeat !important;
   border-radius: 8px 8px 0 0 !important;
 }}
-.sourcetify-profile-banner h1,
-.sourcetify-profile-banner span,
-.sourcetify-profile-banner p {{
-  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.72) !important;
-}}
+/* Clear Spotify v1.3.13 opaque extracted-color layers that cover the banner */
+.sourcetify-profile-banner > .uP1rcUSIWCFaOZaoH0ZG,
+.sourcetify-profile-banner > .nfBy1HoO33kgPOyEc3WZ,
+.sourcetify-profile-banner > .hbNOZbHD3bPL3OcHQWNn,
+.sourcetify-profile-banner > [data-seamless-gradient],
 .sourcetify-profile-banner > [class*="backgroundColor"],
 .sourcetify-profile-banner > .main-entityHeader-backgroundColor,
 .sourcetify-profile-banner > .main-entityHeader-overlay {{
   background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
 }}
-.main-topBar-background,
-header[data-testid="topbar"] {{
-  background-color: var(--spice-main, #000000) !important;
+/* Keep hero avatar and text crisp above the banner */
+.sourcetify-profile-banner > .contentSpacing,
+.sourcetify-profile-banner > .MhpnBHXzzM8mn4zkWzg8 {{
+  position: relative !important;
+  z-index: 2 !important;
+}}
+.sourcetify-profile-banner [data-testid="user-image"] {{
+  position: relative !important;
+  z-index: 3 !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  display: flex !important;
+}}
+.sourcetify-profile-banner [data-testid="user-image"] img {{
+  opacity: 1 !important;
+  visibility: visible !important;
+}}
+.sourcetify-profile-banner h1,
+.sourcetify-profile-banner span,
+.sourcetify-profile-banner p {{
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.72) !important;
+}}
+/* Remove Spotify's mismatched olive/extracted-color 232px fade below the profile banner */
+.sourcetify-profile-page .IfBZ5VdI_2nwDMl4H6Yh,
+.sourcetify-profile-page .r8bczAWCEgb9_L0iyIcc,
+.sourcetify-profile-page .main-actionBarBackground-background {{
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
 }}
 "#
         ));
@@ -1342,16 +1385,17 @@ header[data-testid="topbar"] {{
 [data-testid="user-widget-avatar"] {
   position: relative !important;
   border-radius: 9999px !important;
-  padding: 2px !important;
-  background: conic-gradient(from 0deg, var(--sourcetify-accent), #38bdf8, #a78bfa, var(--sourcetify-accent)) !important;
+  outline: 2px solid var(--sourcetify-accent) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--sourcetify-accent) 55%, transparent) !important;
 }
 [data-testid="user-widget-link"]::after,
-.sourcetify-pfp-avatar::after {
+[data-testid="user-image"]::after {
   content: "";
   position: absolute;
-  inset: -2px;
+  inset: -4px;
   border-radius: 9999px;
-  border: 2px dashed color-mix(in srgb, var(--sourcetify-accent) 65%, transparent);
+  border: 2px dashed color-mix(in srgb, var(--sourcetify-accent) 75%, transparent);
   animation: sourcetify-ring-rotate 6s linear infinite;
   pointer-events: none;
 }
@@ -1798,12 +1842,12 @@ pub fn generate_extensions_js_with_plugins(
     }
 
     format!(
-        r#"// Sourcetify Runtime Extensions & Community SDK (v0.5.1)
+        r#"// Sourcetify Runtime Extensions & Community SDK (v0.5.2)
 (function () {{
   "use strict";
   const RUNTIME_CSS = {runtime_css_json};
   const meta = {{
-    version: "0.5.1",
+    version: "0.5.2",
     themeId: {theme:?},
     motionProfile: {motion:?},
     playerBarStyle: {play_bar:?},
@@ -1852,10 +1896,13 @@ pub fn generate_extensions_js_with_plugins(
       btn.classList.add("sourcetify-play-btn");
     }});
 
+    let profileBanner =
+      Array.from(document.querySelectorAll('[data-testid="entity-header"]')).find((el) =>
+        el.querySelector('[data-testid="user-image"], [data-testid="edit-image-button"]')
+      ) || document.querySelector('[data-testid="profile-header"]');
     const profileAnchor =
-      document.querySelector('[data-testid="edit-image-button"]') ||
-      document.querySelector('[data-testid="user-image"]');
-    let profileBanner = document.querySelector('[data-testid="profile-header"]');
+      document.querySelector('[data-testid="user-image"]') ||
+      document.querySelector('[data-testid="edit-image-button"]');
     if (!profileBanner && profileAnchor) {{
       let cur = profileAnchor.parentElement;
       while (cur && cur !== document.body && cur.tagName !== "SECTION" && cur.tagName !== "MAIN") {{
@@ -1872,20 +1919,49 @@ pub fn generate_extensions_js_with_plugins(
     document.querySelectorAll(".sourcetify-profile-banner").forEach((el) => {{
       if (el !== profileBanner) el.classList.remove("sourcetify-profile-banner");
     }});
+    const profilePage =
+      profileBanner && profileBanner.parentElement && profileBanner.parentElement !== document.body && profileBanner.parentElement.tagName !== "MAIN"
+        ? profileBanner.parentElement
+        : null;
+    document.querySelectorAll(".sourcetify-profile-page").forEach((el) => {{
+      if (el !== profilePage) el.classList.remove("sourcetify-profile-page");
+    }});
     if (profileBanner) {{
       profileBanner.classList.add("sourcetify-profile-banner");
-      profileBanner.querySelectorAll('[class*="backgroundColor"], .main-entityHeader-backgroundColor, .main-entityHeader-overlay').forEach((bgChild) => {{
-        bgChild.style.setProperty("background-color", "transparent", "important");
-        bgChild.style.setProperty("background-image", "none", "important");
+      Array.from(profileBanner.children).forEach((child) => {{
+        if (
+          child.classList.contains("contentSpacing") ||
+          child.classList.contains("MhpnBHXzzM8mn4zkWzg8") ||
+          child.matches('[data-testid="user-image"], [data-testid="edit-image-button"], h1') ||
+          child.querySelector('[data-testid="user-image"], [data-testid="edit-image-button"], h1')
+        ) {{
+          child.style.setProperty("position", "relative", "important");
+          child.style.setProperty("z-index", "2", "important");
+          return;
+        }}
+        child.style.setProperty("background", "transparent", "important");
+        child.style.setProperty("background-color", "transparent", "important");
+        child.style.setProperty("background-image", "none", "important");
+        child.style.setProperty("opacity", "0", "important");
+        child.style.setProperty("pointer-events", "none", "important");
       }});
-      const nextBg = profileBanner.nextElementSibling;
-      if (nextBg && nextBg.matches('[class*="backgroundColor"], .main-actionBarBackground-background')) {{
-        nextBg.style.setProperty("background-color", "var(--spice-main, #000000)", "important");
-        nextBg.style.setProperty("background-image", "none", "important");
-      }}
+    }}
+    if (profilePage) {{
+      profilePage.classList.add("sourcetify-profile-page");
+      profilePage.querySelectorAll(".IfBZ5VdI_2nwDMl4H6Yh, .r8bczAWCEgb9_L0iyIcc, .main-actionBarBackground-background").forEach((bgEl) => {{
+        bgEl.style.setProperty("background", "transparent", "important");
+        bgEl.style.setProperty("background-color", "transparent", "important");
+        bgEl.style.setProperty("background-image", "none", "important");
+      }});
     }}
 
-    document.querySelectorAll('[data-testid="user-widget-avatar"], [data-testid="user-widget-link"] img, [data-testid="edit-image-button"], .main-avatar-avatar').forEach((av) => {{
+    document.querySelectorAll('[data-testid="edit-image-button"].sourcetify-pfp-avatar').forEach((btn) => {{
+      btn.classList.remove("sourcetify-pfp-avatar");
+    }});
+    document.querySelectorAll('[data-testid="user-image"] > div.sourcetify-pfp-avatar').forEach((d) => {{
+      if (d.querySelector("img")) d.classList.remove("sourcetify-pfp-avatar");
+    }});
+    document.querySelectorAll('[data-testid="user-widget-avatar"], [data-testid="user-widget-link"] img, [data-testid="user-image"] img, .main-avatar-avatar').forEach((av) => {{
       av.classList.add("sourcetify-pfp-avatar");
     }});
   }};
@@ -1968,7 +2044,7 @@ pub fn generate_extensions_js_with_plugins(
   }};
 
   const sdk = Object.freeze({{
-    version: "0.5.1",
+    version: "0.5.2",
     themeId: meta.themeId,
     config: meta,
     onDomChange,
@@ -2214,7 +2290,7 @@ mod tests {
             ..PatcherConfig::default()
         };
         let js = generate_extensions_js(&cfg);
-        assert!(js.contains("version: \"0.5.1\""));
+        assert!(js.contains("version: \"0.5.2\""));
         assert!(js.contains("window.__sourcetifyApi"));
         assert!(js.contains("window.Sourcetify = sdk"));
         assert!(js.contains("addPlayerWidget"));
@@ -2255,7 +2331,11 @@ mod tests {
         assert!(js.contains("cur.tagName !== \"SECTION\""));
         assert!(js.contains("rect.height > 480"));
         assert!(js.contains("grid-container"));
+        assert!(js.contains("[data-testid=\"entity-header\"]"));
+        assert!(js.contains("sourcetify-profile-page"));
+        assert!(js.contains("IfBZ5VdI_2nwDMl4H6Yh"));
         assert!(!js.contains("closest('section"));
+        assert!(!js.contains("[data-testid=\"edit-image-button\"], .main-avatar-avatar"));
 
         let css = generate_customization_css_with_banner(
             &PatcherConfig::default(),
@@ -2263,6 +2343,9 @@ mod tests {
         );
         assert!(css.contains("overflow: hidden !important;"));
         assert!(css.contains("var(--spice-main, #000000)"));
+        assert!(css.contains(".uP1rcUSIWCFaOZaoH0ZG"));
+        assert!(css.contains(".IfBZ5VdI_2nwDMl4H6Yh"));
+        assert!(css.contains("[data-testid=\"user-image\"]"));
         assert!(!css.contains(".main-userWidget-box"));
     }
 }

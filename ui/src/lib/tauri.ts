@@ -192,7 +192,7 @@ const MOCK_PATCHED_SHA =
   "f4e91c7b204a89d31e5b72089c4d1f23a6b8c0e49d1735a2b8f6e1047c3d9941";
 
 let mockState: SystemState = {
-  app_version: "0.5.1",
+  app_version: "0.5.2",
   github_repo: "radpower/sourcetify",
   config: {
     theme_id: "noir-emerald",
