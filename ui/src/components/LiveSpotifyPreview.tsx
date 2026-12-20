@@ -608,7 +608,7 @@ export function LiveSpotifyPreview({
                 : undefined,
           }}
         >
-          {/* Left: Cover + Meta + Reactive 5-bar EQ */}
+          {/* Left: Cover + Meta */}
           <div className="flex min-w-0 items-center gap-2.5">
             <div
               className={`h-8 w-8 shrink-0 ${
@@ -640,28 +640,6 @@ export function LiveSpotifyPreview({
                 {activeTrack.artist}
               </div>
             </div>
-            {miniEqExt && (
-              <div
-                className="flex h-4 items-end gap-[2.5px] rounded-md px-1.5 py-0.5"
-                style={{
-                  backgroundColor: `color-mix(in srgb, ${effectiveVars.accent} 10%, transparent)`,
-                  border: `1px solid color-mix(in srgb, ${effectiveVars.accent} 22%, transparent)`,
-                  opacity: isPlaying ? 1 : 0.45,
-                }}
-                aria-hidden="true"
-              >
-                {eqHeights.map((h, i) => (
-                  <span
-                    key={i}
-                    className="h-full w-[2.5px] origin-bottom rounded-[1.5px]"
-                    style={{
-                      backgroundColor: effectiveVars.accent,
-                      transform: `scaleY(${h.toFixed(2)})`,
-                    }}
-                  />
-                ))}
-              </div>
-            )}
           </div>
 
           {/* Center: Controls + Scoped Seekbar */}
@@ -721,45 +699,85 @@ export function LiveSpotifyPreview({
 
             <div className="flex w-full items-center gap-1.5 font-mono text-[9px] tabular-nums">
               <span style={{ color: effectiveVars.faint }}>1:52</span>
-              <div
-                role="slider"
-                tabIndex={0}
-                aria-label="Seek preview"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={progressPercent}
-                onClick={(e) => {
-                  const r = e.currentTarget.getBoundingClientRect();
-                  if (r.width > 0) {
-                    setProgressPercent(
-                      Math.round(
-                        Math.max(
-                          0,
-                          Math.min(100, ((e.clientX - r.left) / r.width) * 100),
-                        ),
-                      ),
-                    );
-                  }
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "ArrowRight")
-                    setProgressPercent((p) => Math.min(100, p + 5));
-                  if (e.key === "ArrowLeft")
-                    setProgressPercent((p) => Math.max(0, p - 5));
-                }}
-                className={`relative w-full cursor-pointer rounded-full ${
-                  sleekSeekExt ? "h-1.5" : "h-1"
-                }`}
-                style={{ backgroundColor: "rgba(255,255,255,0.16)" }}
-              >
+              <div className="relative w-full">
+                {miniEqExt && (
+                  <div
+                    className="pointer-events-none mb-0.5 flex h-3 w-full items-end gap-[2px]"
+                    style={{ opacity: isPlaying ? 1 : 0.42 }}
+                    aria-hidden="true"
+                  >
+                    {Array.from({ length: 28 }).map((_, i) => {
+                      const barNorm = (i + 0.5) / 28;
+                      const progNorm = progressPercent / 100;
+                      const visible = barNorm <= progNorm;
+                      const dist = Math.max(0, progNorm - barNorm);
+                      const edge = Math.max(0, 1 - dist / 0.18);
+                      const eqSample = eqHeights[i % eqHeights.length] ?? 0.4;
+                      const contour =
+                        0.34 + 0.28 * Math.abs(Math.sin(i * 0.72 + activeTrackIndex));
+                      const scale = visible
+                        ? Math.max(
+                            0.18,
+                            Math.min(
+                              1,
+                              contour * (1 - edge * 0.55) + eqSample * (0.28 + edge * 0.72),
+                            ),
+                          )
+                        : 0;
+                      return (
+                        <span
+                          key={i}
+                          className="h-full flex-1 origin-bottom rounded-t-[1px]"
+                          style={{
+                            backgroundColor: effectiveVars.accent,
+                            opacity: visible ? 0.72 + edge * 0.28 : 0,
+                            transform: `scaleY(${scale.toFixed(2)})`,
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
                 <div
-                  className="absolute left-0 top-0 h-full rounded-full"
-                  style={{
-                    width: `${progressPercent}%`,
-                    background: seekFillBg,
-                    boxShadow: seekShadow,
+                  role="slider"
+                  tabIndex={0}
+                  aria-label="Seek preview"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={progressPercent}
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    if (r.width > 0) {
+                      setProgressPercent(
+                        Math.round(
+                          Math.max(
+                            0,
+                            Math.min(100, ((e.clientX - r.left) / r.width) * 100),
+                          ),
+                        ),
+                      );
+                    }
                   }}
-                />
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowRight")
+                      setProgressPercent((p) => Math.min(100, p + 5));
+                    if (e.key === "ArrowLeft")
+                      setProgressPercent((p) => Math.max(0, p - 5));
+                  }}
+                  className={`relative w-full cursor-pointer rounded-full ${
+                    sleekSeekExt ? "h-1.5" : "h-1"
+                  }`}
+                  style={{ backgroundColor: "rgba(255,255,255,0.16)" }}
+                >
+                  <div
+                    className="absolute left-0 top-0 h-full rounded-full"
+                    style={{
+                      width: `${progressPercent}%`,
+                      background: seekFillBg,
+                      boxShadow: seekShadow,
+                    }}
+                  />
+                </div>
               </div>
               <span style={{ color: effectiveVars.faint }}>
                 {activeTrack.duration}

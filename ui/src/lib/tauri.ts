@@ -503,11 +503,11 @@ let mockState: SystemState = {
       },
       {
         id: "mini-eq-visualizer",
-        name: "Now-Playing Spectrum Pill",
+        name: "Reactive Spectrum EQ",
         category: "Player & FX",
         description:
-          "Renders a lightweight animated 4-bar equalizer badge beside the active playing track.",
-        impact_badge: "Player FX",
+          "Live progressive audio spectrum resting above the playback seekbar, revealed as the track advances (WASAPI loopback FFT).",
+        impact_badge: "Low Overhead",
       },
       {
         id: "sleek-progress-tooltip",
@@ -657,7 +657,7 @@ let mockState: SystemState = {
         id: "spectrum-eq",
         name: "Audio Spectrum",
         description:
-          "Live 5-bar music-reactive spectrum pill driven by Windows WASAPI loopback",
+          "Live progressive audio spectrum rising above the played seekbar, driven by Windows WASAPI loopback",
         badge: "Reactive",
       },
       {

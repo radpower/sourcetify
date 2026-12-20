@@ -100,6 +100,18 @@ pub fn clear_spotify_cache() -> Result<u64> {
     Ok(clear_spotify_cache_dir(&dir))
 }
 
+fn parse_tasklist_csv_line_kb(line: &str) -> Option<u64> {
+    let trimmed = line.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    if !lower.starts_with("\"spotify.exe\"") {
+        return None;
+    }
+    // CSV fields: "Image Name","PID","Session Name","Session#","Mem Usage"
+    let mem_col = trimmed.trim_matches('"').rsplit("\",\"").next()?;
+    let digits: String = mem_col.chars().filter(char::is_ascii_digit).collect();
+    digits.parse::<u64>().ok()
+}
+
 #[cfg(windows)]
 fn query_spotify_processes() -> (u32, u64) {
     use std::os::windows::process::CommandExt;
@@ -117,17 +129,9 @@ fn query_spotify_processes() -> (u32, u64) {
     let mut count = 0u32;
     let mut total_kb = 0u64;
     for line in stdout.lines() {
-        let lower = line.to_ascii_lowercase();
-        if !lower.starts_with("\"spotify.exe\"") {
-            continue;
-        }
-        count += 1;
-        // CSV fields: "Image Name","PID","Session Name","Session#","Mem Usage"
-        if let Some(mem_col) = line.rsplit(',').next() {
-            let digits: String = mem_col.chars().filter(char::is_ascii_digit).collect();
-            if let Ok(kb) = digits.parse::<u64>() {
-                total_kb = total_kb.saturating_add(kb);
-            }
+        if let Some(kb) = parse_tasklist_csv_line_kb(line) {
+            count += 1;
+            total_kb = total_kb.saturating_add(kb);
         }
     }
     (count, total_kb / 1024)
@@ -198,5 +202,18 @@ mod tests {
         // Must never delete user data or prefs.
         assert!(users.join("profile.bnk").is_file());
         assert!(root.join("prefs").is_file());
+    }
+
+    #[test]
+    fn parses_tasklist_csv_memory_with_locale_separators() {
+        let us = r#""Spotify.exe","12345","Console","1","142,856 K""#;
+        let eu_dot = r#""Spotify.exe","12345","Console","1","142.856 K""#;
+        let eu_space = "\"Spotify.exe\",\"12345\",\"Console\",\"1\",\"142\u{00A0}856 K\"";
+        let other = r#""chrome.exe","999","Console","1","250,000 K""#;
+
+        assert_eq!(parse_tasklist_csv_line_kb(us), Some(142_856));
+        assert_eq!(parse_tasklist_csv_line_kb(eu_dot), Some(142_856));
+        assert_eq!(parse_tasklist_csv_line_kb(eu_space), Some(142_856));
+        assert_eq!(parse_tasklist_csv_line_kb(other), None);
     }
 }

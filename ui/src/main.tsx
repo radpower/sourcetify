@@ -6,7 +6,12 @@ import { MiniPlayerWindow } from "./components/MiniPlayerWindow";
 
 const isMiniPlayer =
   typeof window !== "undefined" &&
-  window.location.hash.startsWith("#/mini-player");
+  (Boolean(
+    (window as unknown as { __SOURCETIFY_MINI_PLAYER__?: boolean })
+      .__SOURCETIFY_MINI_PLAYER__,
+  ) ||
+    window.location.hash.startsWith("#/mini-player") ||
+    window.location.search.includes("mini-player"));
 
 const rootEl = document.getElementById("root");
 if (rootEl) {

@@ -20,14 +20,18 @@ export function MiniPlayerWindow() {
   const [pausedHint, setPausedHint] = useState(false);
 
   useEffect(() => {
+    document.documentElement.style.backgroundColor = "#060609";
+    document.body.style.backgroundColor = "#060609";
     let active = true;
-    const id = window.setInterval(() => {
+    const poll = () => {
       void getMiniPlayerSnapshot()
         .then((next) => {
           if (active) setSnap(next);
         })
         .catch(() => {});
-    }, 65);
+    };
+    poll();
+    const id = window.setInterval(poll, 65);
     return () => {
       active = false;
       window.clearInterval(id);
@@ -40,7 +44,7 @@ export function MiniPlayerWindow() {
   return (
     <div
       data-tauri-drag-region
-      className="flex h-screen w-screen flex-col justify-between overflow-hidden rounded-2xl border p-3 select-none"
+      className="flex h-screen w-screen flex-col justify-between overflow-hidden border p-3 select-none"
       style={{
         backgroundColor: "#060609",
         borderColor: "rgba(255,255,255,0.12)",

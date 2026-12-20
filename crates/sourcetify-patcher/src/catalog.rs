@@ -202,7 +202,7 @@ pub const ALL_EXTENSIONS: [ExtensionMeta; 23] = [
         id: "mini-eq-visualizer",
         name: "Reactive Spectrum EQ",
         category: "Player & FX",
-        description: "5-bar live spectrum pill synced to Windows WASAPI audio loopback (with smooth play/pause fallback).",
+        description: "Live progressive audio spectrum resting above the playback seekbar, revealed as the track advances (WASAPI loopback FFT).",
         impact_badge: "Low Overhead",
     },
     ExtensionMeta {
@@ -378,7 +378,7 @@ pub const ALL_PLAYER_BAR_STYLES: [ElementStyleMeta; 8] = [
     ElementStyleMeta {
         id: "spectrum-eq",
         name: "Audio Spectrum",
-        description: "Live 5-bar music-reactive spectrum pill driven by Windows WASAPI loopback",
+        description: "Live progressive audio spectrum rising above the played seekbar, driven by Windows WASAPI loopback",
         badge: "Reactive",
     },
     ElementStyleMeta {
@@ -1601,31 +1601,23 @@ textarea,
     if has("mini-eq-visualizer") || config.player_bar_style == "spectrum-eq" {
         css.push_str(
             r#"
-/* Extension: mini-eq-visualizer (Reactive 5-bar Spectrum EQ — JS rAF driven) */
-.sourcetify-mini-eq {
-  display: inline-flex;
-  align-items: flex-end;
-  gap: 2.5px;
-  height: 16px;
-  padding: 2px 6px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--sourcetify-accent) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--sourcetify-accent) 20%, transparent);
-  margin-left: 10px;
-  flex-shrink: 0;
+/* Extension: mini-eq-visualizer (Progressive Seekbar Spectrum EQ — JS rAF driven) */
+[data-testid="playback-progressbar"] {
+  position: relative !important;
+  overflow: visible !important;
+}
+.sourcetify-seekbar-spectrum {
+  position: absolute !important;
+  bottom: calc(50% + 3px) !important;
+  left: 0;
+  height: 16px !important;
+  pointer-events: none !important;
+  z-index: 2 !important;
+  display: block !important;
   transition: opacity 220ms ease;
 }
-.sourcetify-mini-eq[data-mode="paused"] {
-  opacity: 0.45;
-}
-.sourcetify-mini-eq span {
-  width: 2.5px;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--sourcetify-accent);
-  transform-origin: bottom;
-  transform: scaleY(0.16);
-  will-change: transform;
+.sourcetify-seekbar-spectrum[data-mode="paused"] {
+  opacity: 0.42;
 }
 "#,
         );
@@ -2450,44 +2442,202 @@ pub fn generate_extensions_js_with_plugins(
     }}
   }};
 
+  const parseMmSs = (text) => {{
+    const raw = String(text || "").trim();
+    if (!raw || !raw.includes(":")) return -1;
+    const parts = raw.split(":").map((n) => parseInt(n, 10));
+    if (parts.some((n) => Number.isNaN(n) || n < 0)) return -1;
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    return -1;
+  }};
+
+  let seekSpecTrackKey = "";
+  const SEEK_BUCKETS = 256;
+  const seekHistory = new Float32Array(SEEK_BUCKETS);
+  let seekLastBucket = -1;
+  let seekLastPosSec = 0;
+  let seekLastPosAt = 0;
+
+  const getSeekProgress = (pb, track, playing) => {{
+    if (track) {{
+      const tf = getComputedStyle(track).getPropertyValue("--progress-bar-transform").trim();
+      if (tf.endsWith("%")) {{
+        const pct = parseFloat(tf);
+        if (!Number.isNaN(pct)) {{
+          return Math.max(0, Math.min(1, pct / 100));
+        }}
+      }}
+      const fill = track.querySelector('.sourcetify-progress-fill, .ISEJ4fISQcRgNTF5dVAA, [data-testid="progress-bar-indicator"], .x-progressBar-fillColor');
+      if (fill) {{
+        const trRect = track.getBoundingClientRect();
+        const fillRect = fill.getBoundingClientRect();
+        if (trRect.width > 0 && fillRect.width >= 0) {{
+          return Math.max(0, Math.min(1, (fillRect.right - trRect.left) / trRect.width));
+        }}
+      }}
+    }}
+    const posEl = document.querySelector('[data-testid="playback-position"]');
+    const durEl = document.querySelector('[data-testid="playback-duration"]');
+    const posSec = parseMmSs(posEl ? posEl.textContent : "");
+    const durSec = parseMmSs(durEl ? durEl.textContent : "");
+    if (posSec >= 0 && durSec > 0) {{
+      const now = performance.now();
+      if (posSec !== seekLastPosSec) {{
+        seekLastPosSec = posSec;
+        seekLastPosAt = now;
+      }}
+      const interp = playing ? Math.min(1.1, Math.max(0, (now - seekLastPosAt) / 1000)) : 0;
+      return Math.max(0, Math.min(1, (posSec + interp) / durSec));
+    }}
+    return 0;
+  }};
+
   const startEqLoop = () => {{
     if (eqRafStarted || (!{mini_eq} && !{cinema_viz})) return;
     eqRafStarted = true;
     const tick = (t) => {{
       const playing = detectPlayingState();
-      const eqEl = document.querySelector(".sourcetify-mini-eq");
-      if (eqEl) {{
-        const hasLive = eqLiveBands !== null && performance.now() - eqLastDataTs < 700;
-        const maxLive = hasLive ? Math.max(...eqLiveBands) : 0;
-        const liveActive = hasLive && maxLive > 0.03;
-        const visuallyActive = playing || liveActive;
-        eqEl.setAttribute("data-mode", visuallyActive ? "playing" : "paused");
-        const bars = eqEl.children;
-        const trackSeed = (getCurrentTrack()?.title || "s").length * 0.7;
-        for (let i = 0; i < 5; i++) {{
-          let target = 0.14;
-          if (liveActive) {{
-            target = Math.max(0.14, eqLiveBands[i]);
-          }} else if (playing) {{
-            if (!{reduced_motion}) {{
-              const p = t * 0.0042 + i * 1.15 + trackSeed;
-              const wave =
-                0.5 +
-                0.28 * Math.sin(p) +
-                0.18 * Math.sin(p * 1.73 + i * 0.6) +
-                0.12 * Math.cos(p * 2.41);
-              target = Math.max(0.18, Math.min(0.96, wave));
-            }} else {{
-              target = 0.48;
+      const now = performance.now();
+      const hasLive24 = eqLiveBars24 !== null && now - eqLastDataTs < 700;
+      const hasLive5 = eqLiveBands !== null && now - eqLastDataTs < 700;
+      const maxLive24 = hasLive24 ? Math.max(...eqLiveBars24) : 0;
+      const maxLive5 = hasLive5 ? Math.max(...eqLiveBands) : 0;
+      const liveActive = (hasLive24 && maxLive24 > 0.03) || (hasLive5 && maxLive5 > 0.03);
+      const visuallyActive = playing || liveActive;
+
+      // Update unified 24-band spectrum envelope once per frame
+      for (let i = 0; i < 24; i++) {{
+        let target = 0.05;
+        if (hasLive24 && maxLive24 > 0.03) {{
+          target = eqLiveBars24[i];
+        }} else if (hasLive5 && maxLive5 > 0.03) {{
+          const pos = (i / 23) * 4;
+          const idx = Math.floor(pos);
+          const frac = pos - idx;
+          const a = eqLiveBands[idx];
+          const b = eqLiveBands[Math.min(4, idx + 1)];
+          target = Math.max(0.05, a + (b - a) * frac);
+        }} else if (playing && !{reduced_motion}) {{
+          const p = t * 0.004 + i * 0.42;
+          target = Math.max(0.1, Math.min(0.92, 0.38 + 0.28 * Math.sin(p) + 0.18 * Math.cos(p * 1.9)));
+        }} else if (playing) {{
+          target = 0.44;
+        }}
+        const lerp = target > eqCurrent24[i] ? 0.48 : 0.16;
+        eqCurrent24[i] += (target - eqCurrent24[i]) * lerp;
+      }}
+
+      // Progressive spectrum waveform directly above the playback seekbar
+      if ({mini_eq}) {{
+        const pb = document.querySelector('[data-testid="playback-progressbar"]');
+        const canvas = pb ? pb.querySelector(".sourcetify-seekbar-spectrum") : null;
+        if (pb && canvas) {{
+          const track = pb.querySelector('[data-testid="progress-bar"]') || pb;
+          const pbRect = pb.getBoundingClientRect();
+          const trRect = track.getBoundingClientRect();
+          const w = Math.max(40, Math.round(trRect.width));
+          const h = 16;
+          const dpr = Math.min(2, window.devicePixelRatio || 1);
+
+          canvas.style.left = `${{Math.max(0, Math.round(trRect.left - pbRect.left))}}px`;
+          canvas.style.width = `${{w}}px`;
+          canvas.setAttribute("data-mode", visuallyActive ? "playing" : "paused");
+
+          if (canvas.dataset.sfW !== String(w) || canvas.dataset.sfDpr !== String(dpr)) {{
+            canvas.width = Math.round(w * dpr);
+            canvas.height = Math.round(h * dpr);
+            canvas.dataset.sfW = String(w);
+            canvas.dataset.sfDpr = String(dpr);
+          }}
+
+          const curTrack = getCurrentTrack();
+          const trackKey = `${{curTrack?.title || ""}}||${{curTrack?.artist || ""}}`;
+          const trackSeed = (curTrack?.title || "s").length * 0.73 + (curTrack?.artist || "a").length * 0.41;
+          if (trackKey !== seekSpecTrackKey) {{
+            seekSpecTrackKey = trackKey;
+            seekHistory.fill(0);
+            seekLastBucket = -1;
+          }}
+
+          const progress = getSeekProgress(pb, track, visuallyActive);
+          let sum = 0;
+          let peak = 0;
+          for (let i = 0; i < 24; i++) {{
+            const v = eqCurrent24[i];
+            sum += v;
+            if (v > peak) peak = v;
+          }}
+          const energy = Math.max(0.14, Math.min(1, (sum / 24) * 0.65 + peak * 0.35));
+          const curBucket = Math.min(SEEK_BUCKETS - 1, Math.floor(progress * SEEK_BUCKETS));
+
+          if (curBucket > seekLastBucket + 1) {{
+            for (let b = seekLastBucket + 1; b < curBucket; b++) {{
+              const seedWave =
+                0.42 +
+                0.22 * Math.sin(b * 0.37 + trackSeed) +
+                0.14 * Math.cos(b * 0.89 + trackSeed * 1.4);
+              seekHistory[b] = Math.max(0.18, Math.min(0.88, seedWave));
             }}
           }}
-          const lerp = target > eqCurrent[i] ? 0.48 : 0.18;
-          eqCurrent[i] += (target - eqCurrent[i]) * lerp;
-          if (bars[i]) {{
-            bars[i].style.transform = `scaleY(${{eqCurrent[i].toFixed(3)}})`;
+          if (curBucket >= 0) {{
+            seekHistory[curBucket] = Math.max(seekHistory[curBucket] * 0.9, energy);
+            seekLastBucket = curBucket;
+          }}
+
+          const ctx = canvas.getContext("2d");
+          if (ctx) {{
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, w, h);
+
+            if (progress > 0.002) {{
+              const accent = getComputedStyle(document.documentElement).getPropertyValue("--sourcetify-accent").trim() || "#7fe3c4";
+              const grad = ctx.createLinearGradient(0, 0, 0, h);
+              grad.addColorStop(0, accent);
+              grad.addColorStop(1, "rgba(255, 255, 255, 0.25)");
+              ctx.fillStyle = grad;
+
+              const barW = 2;
+              const gap = 2;
+              const step = barW + gap;
+              const barCount = Math.max(16, Math.floor(w / step));
+
+              for (let i = 0; i < barCount; i++) {{
+                const barNorm = (i + 0.5) / barCount;
+                if (barNorm > progress) break;
+
+                const reveal = Math.max(0, Math.min(1, progress * barCount - i));
+                const dist = Math.max(0, progress - barNorm);
+                const edgeWeight = Math.max(0, 1 - dist / 0.14);
+
+                const fftIdx = edgeWeight > 0
+                  ? Math.min(23, Math.floor((dist / 0.14) * 23))
+                  : (i * 5) % 24;
+                const fftVal = eqCurrent24[fftIdx];
+                const histVal = seekHistory[Math.min(SEEK_BUCKETS - 1, Math.floor(barNorm * SEEK_BUCKETS))] || 0.25;
+
+                let amp = 0.12;
+                if (visuallyActive) {{
+                  amp = histVal * (1 - edgeWeight * 0.65) + fftVal * (0.28 + edgeWeight * 0.72);
+                }} else {{
+                  amp = Math.max(0.12, histVal * 0.45);
+                }}
+
+                const barH = Math.max(2, Math.min(h - 1, amp * (h - 1) * reveal));
+                const x = i * step;
+                const y = h - barH;
+                ctx.globalAlpha = (0.72 + edgeWeight * 0.28) * reveal;
+                ctx.beginPath();
+                if (ctx.roundRect) ctx.roundRect(x, y, barW, barH, 1.5);
+                else ctx.rect(x, y, barW, barH);
+                ctx.fill();
+              }}
+              ctx.globalAlpha = 1;
+            }}
           }}
         }}
       }}
+
       // 24-band Cinema & Lyrics canvas visualizer
       if ({cinema_viz}) {{
         const showViz =
@@ -2507,20 +2657,9 @@ pub fn generate_extensions_js_with_plugins(
             ctx.clearRect(0, 0, canvas.width, canvas.height);
             const accent = getComputedStyle(document.documentElement).getPropertyValue("--sourcetify-accent").trim() || "#7fe3c4";
             ctx.fillStyle = accent;
-            const hasLive24 = eqLiveBars24 !== null && performance.now() - eqLastDataTs < 700;
-            const playing24 = detectPlayingState() || (hasLive24 && Math.max(...eqLiveBars24) > 0.05);
             const gap = 8;
             const bw = (canvas.width - gap * 23) / 24;
             for (let i = 0; i < 24; i++) {{
-              let target = 0.04;
-              if (hasLive24 && Math.max(...eqLiveBars24) > 0.05) {{
-                target = eqLiveBars24[i];
-              }} else if (playing24 && !{reduced_motion}) {{
-                const p = t * 0.004 + i * 0.42;
-                target = Math.max(0.08, Math.min(0.9, 0.35 + 0.25 * Math.sin(p) + 0.16 * Math.cos(p * 1.9)));
-              }}
-              const lerp = target > eqCurrent24[i] ? 0.46 : 0.16;
-              eqCurrent24[i] += (target - eqCurrent24[i]) * lerp;
               const h = Math.max(3, eqCurrent24[i] * (canvas.height - 6));
               const x = i * (bw + gap);
               const y = canvas.height - h;
@@ -3219,14 +3358,15 @@ button[data-testid="control-button-playpause"] {{
 
     if ({mini_eq} || {cinema_viz}) {{
       if ({mini_eq}) {{
-        const widget = document.querySelector('[data-testid="now-playing-widget"], [data-testid="now-playing-widget-v2"]');
-        if (widget && !widget.querySelector(".sourcetify-mini-eq")) {{
-          const eq = document.createElement("div");
-          eq.className = "sourcetify-mini-eq";
-          eq.setAttribute("aria-hidden", "true");
-          eq.setAttribute("data-mode", isCurrentlyPlaying ? "playing" : "paused");
-          eq.innerHTML = "<span></span><span></span><span></span><span></span><span></span>";
-          widget.appendChild(eq);
+        const staleEq = document.querySelector(".sourcetify-mini-eq");
+        if (staleEq) staleEq.remove();
+        const pb = document.querySelector('[data-testid="playback-progressbar"]');
+        if (pb && !pb.querySelector(".sourcetify-seekbar-spectrum")) {{
+          const specCanvas = document.createElement("canvas");
+          specCanvas.className = "sourcetify-seekbar-spectrum";
+          specCanvas.setAttribute("aria-hidden", "true");
+          specCanvas.setAttribute("data-mode", isCurrentlyPlaying ? "playing" : "paused");
+          pb.appendChild(specCanvas);
         }}
       }}
       connectEqBridge();
@@ -3454,6 +3594,8 @@ mod tests {
         assert!(js.contains("sourcetify-sleep-btn"));
         assert!(js.contains("sourcetify-copy-lyrics-btn"));
         assert!(js.contains("sourcetify-cmdk-backdrop"));
+        assert!(js.contains("sourcetify-seekbar-spectrum"));
+        assert!(!js.contains("widget.appendChild(eq)"));
         assert!(js.contains("sourcetify-cinema-viz"));
         assert!(js.contains("sourcetify-cover-lightbox"));
         assert!(js.contains("event-sender"));

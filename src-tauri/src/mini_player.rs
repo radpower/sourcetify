@@ -19,21 +19,20 @@ pub fn toggle_mini_player(app: &AppHandle) -> Result<bool, String> {
         return Ok(true);
     }
 
-    let win = WebviewWindowBuilder::new(
-        app,
-        MINI_PLAYER_LABEL,
-        WebviewUrl::App("index.html#/mini-player".into()),
-    )
-    .title("Sourcetify Mini-Player")
-    .inner_size(340.0, 118.0)
-    .min_inner_size(280.0, 102.0)
-    .resizable(false)
-    .decorations(false)
-    .always_on_top(true)
-    .skip_taskbar(true)
-    .shadow(true)
-    .build()
-    .map_err(|e| format!("failed to create mini-player window: {e}"))?;
+    let win =
+        WebviewWindowBuilder::new(app, MINI_PLAYER_LABEL, WebviewUrl::App("index.html".into()))
+            .title("Sourcetify Mini-Player")
+            .initialization_script("window.__SOURCETIFY_MINI_PLAYER__ = true;")
+            .background_color(tauri::window::Color(6, 6, 9, 255))
+            .inner_size(340.0, 118.0)
+            .min_inner_size(280.0, 102.0)
+            .resizable(false)
+            .decorations(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .shadow(true)
+            .build()
+            .map_err(|e| format!("failed to create mini-player window: {e}"))?;
 
     if let Ok(Some(monitor)) = win.primary_monitor() {
         let size = monitor.size();
