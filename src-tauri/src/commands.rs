@@ -1,25 +1,53 @@
 //! Tauri v2 IPC commands bridging the Superino React frontend with
 //! `sourcetify-patcher` and `sourcetify-updater`.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use sourcetify_patcher::{
-    ALL_BUTTON_STYLES, ALL_EXTENSIONS, ALL_MOTION_PROFILES, ALL_PFP_FRAMES, ALL_PLAYER_BAR_STYLES,
-    ALL_PROFILE_BANNERS, ALL_THEMES, BackupManifest, ElementStyleMeta, ExtensionMeta,
-    MotionProfileMeta, PatchApplyResult, PatcherConfig, SaveUserExtensionInput, SpotifyDetection,
-    ThemeMeta, UserExtensionInfo, default_backup_dir, default_config_path,
-    default_user_extensions_dir, load_config, load_default_config, read_backup_manifest,
-    save_config as save_patcher_config, save_default_config,
+    ALL_BUTTON_STYLES, ALL_DENSITIES, ALL_EXTENSIONS, ALL_FONT_FAMILIES, ALL_MOTION_PROFILES,
+    ALL_PFP_FRAMES, ALL_PLAYER_BAR_STYLES, ALL_THEMES, BackupManifest, ElementStyleMeta,
+    ExtensionMeta, MotionProfileMeta, PatchApplyResult, PatcherConfig, PluginDiagnostic,
+    SaveUserExtensionInput, SavedProfile, SpotifyDetection, SpotifyInstallStatus, ThemeMeta,
+    UserExtensionInfo, audit_user_extension, default_backup_dir, default_config_path,
+    default_profiles_path, default_user_extensions_dir, delete_profile as delete_saved_profile,
+    list_profiles as list_saved_profiles, load_config, load_default_config, read_backup_manifest,
+    save_config as save_patcher_config, save_default_config, save_profile as save_saved_profile,
 };
 use sourcetify_updater::{
     DEFAULT_GITHUB_REPO, UpdateInfo, UpdateStatus, check_latest_release,
     download_update as dl_update, launch_installer,
 };
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, State};
 use tracing::{info, warn};
+
+use crate::audio_eq::{AudioBridgeStatus, AudioEqBridge};
+
+/// Shared runtime state serializing file writes, audio bridge lifecycle, and tray exit flag.
+#[derive(Clone, Default)]
+pub struct AppRuntimeState {
+    io_lock: Arc<Mutex<()>>,
+    verified_installer: Arc<Mutex<Option<PathBuf>>>,
+    pub audio_bridge: Arc<AudioEqBridge>,
+    pub quitting: Arc<AtomicBool>,
+}
+
+impl AppRuntimeState {
+    pub(crate) fn lock_io(&self) -> std::sync::MutexGuard<'_, ()> {
+        lock_unpoisoned(&self.io_lock)
+    }
+}
+
+fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 /// Name of the Tauri event emitted while downloading an update installer.
 pub const UPDATE_PROGRESS_EVENT: &str = "update-progress";
@@ -32,8 +60,9 @@ pub struct CatalogSnapshot {
     pub motion_profiles: Vec<MotionProfileMeta>,
     pub player_bar_styles: Vec<ElementStyleMeta>,
     pub button_styles: Vec<ElementStyleMeta>,
-    pub profile_banners: Vec<ElementStyleMeta>,
     pub pfp_frames: Vec<ElementStyleMeta>,
+    pub font_families: Vec<ElementStyleMeta>,
+    pub densities: Vec<ElementStyleMeta>,
 }
 
 impl CatalogSnapshot {
@@ -45,8 +74,9 @@ impl CatalogSnapshot {
             motion_profiles: ALL_MOTION_PROFILES.to_vec(),
             player_bar_styles: ALL_PLAYER_BAR_STYLES.to_vec(),
             button_styles: ALL_BUTTON_STYLES.to_vec(),
-            profile_banners: ALL_PROFILE_BANNERS.to_vec(),
             pfp_frames: ALL_PFP_FRAMES.to_vec(),
+            font_families: ALL_FONT_FAMILIES.to_vec(),
+            densities: ALL_DENSITIES.to_vec(),
         }
     }
 }
@@ -61,6 +91,7 @@ pub struct SystemState {
     pub backup: Option<BackupManifest>,
     pub catalog: CatalogSnapshot,
     pub user_extensions: Vec<UserExtensionInfo>,
+    pub plugin_diagnostics: HashMap<String, Vec<PluginDiagnostic>>,
 }
 
 /// Result returned to the UI after applying a Sourcetify patch.
@@ -72,6 +103,8 @@ pub struct PatchResult {
     pub developer_mode_enabled: bool,
     #[serde(default)]
     pub spotify_restarted: bool,
+    #[serde(default)]
+    pub warnings: Vec<String>,
 }
 
 impl From<PatchApplyResult> for PatchResult {
@@ -82,6 +115,7 @@ impl From<PatchApplyResult> for PatchResult {
             patched_sha256: res.patched_sha256,
             developer_mode_enabled: res.developer_mode_enabled,
             spotify_restarted: false,
+            warnings: res.warnings,
         }
     }
 }
@@ -157,6 +191,59 @@ fn spawn_spotify_detached(det: &SpotifyDetection) -> Result<(), String> {
     open::that("spotify:").map_err(|e| format!("failed to open Spotify: {e}"))
 }
 
+pub(crate) fn stop_spotify_if_running_public() -> bool {
+    stop_spotify_if_running()
+}
+
+pub(crate) fn spawn_spotify_public(det: &SpotifyDetection) -> Result<(), String> {
+    spawn_spotify_detached(det)
+}
+
+pub(crate) fn launch_spotify_detached_public() -> Result<(), String> {
+    let custom = load_default_config()
+        .ok()
+        .and_then(|c| normalize_optional_path(c.custom_spotify_path));
+    let det = sourcetify_patcher::detect_spotify(custom.as_deref().map(Path::new));
+    spawn_spotify_detached(&det)
+}
+
+pub(crate) fn repatch_blocking(runtime: &AppRuntimeState) -> Result<PatchResult, String> {
+    let _guard = runtime.lock_io();
+    let cfg = load_default_config().map_err(|e| e.to_string())?;
+    let custom = normalize_optional_path(cfg.custom_spotify_path.clone());
+    let pre_det = sourcetify_patcher::detect_spotify(custom.as_deref().map(Path::new));
+    match pre_det.status {
+        SpotifyInstallStatus::FoundOfficial => {}
+        SpotifyInstallStatus::MicrosoftStoreUnsupported => {
+            return Err(
+                "Microsoft Store Spotify is sandboxed and unsupported; install official Spotify Desktop"
+                    .to_string(),
+            );
+        }
+        SpotifyInstallStatus::NotFound => {
+            return Err("Spotify Desktop installation not found".to_string());
+        }
+    }
+    let was_running = stop_spotify_if_running();
+    let res = match sourcetify_patcher::apply_patch(&cfg) {
+        Ok(r) => r,
+        Err(err) => {
+            if was_running {
+                let _ = spawn_spotify_detached(&pre_det);
+            }
+            return Err(err.to_string());
+        }
+    };
+    let spotify_restarted = if was_running {
+        spawn_spotify_detached(&res.detection).is_ok()
+    } else {
+        false
+    };
+    let mut result = PatchResult::from(res);
+    result.spotify_restarted = spotify_restarted;
+    Ok(result)
+}
+
 /// Progress payload emitted on [`UPDATE_PROGRESS_EVENT`] (`"update-progress"`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateProgressEvent {
@@ -188,6 +275,17 @@ pub(crate) fn build_system_state_with(
     let backup = backup_dir.and_then(read_backup_manifest);
     let user_extensions =
         sourcetify_patcher::list_user_extensions(ext_dir).map_err(|e| e.to_string())?;
+    let plugin_diagnostics = user_extensions
+        .iter()
+        .filter_map(|ext| {
+            let diags = audit_user_extension(ext);
+            if diags.is_empty() {
+                None
+            } else {
+                Some((ext.id.clone(), diags))
+            }
+        })
+        .collect();
 
     Ok(SystemState {
         app_version: env!("CARGO_PKG_VERSION").to_string(),
@@ -197,6 +295,7 @@ pub(crate) fn build_system_state_with(
         backup,
         catalog: CatalogSnapshot::current(),
         user_extensions,
+        plugin_diagnostics,
     })
 }
 
@@ -233,9 +332,14 @@ pub async fn detect_spotify(custom_path: Option<String>) -> Result<SpotifyDetect
 
 /// Saves or clears `config.custom_spotify_path` and returns the refreshed [`SystemState`].
 #[tauri::command]
-pub async fn set_custom_spotify_path(path: Option<String>) -> Result<SystemState, String> {
+pub async fn set_custom_spotify_path(
+    runtime: State<'_, AppRuntimeState>,
+    path: Option<String>,
+) -> Result<SystemState, String> {
     let normalized = normalize_optional_path(path);
+    let io_lock = Arc::clone(&runtime.io_lock);
     tokio::task::spawn_blocking(move || {
+        let _guard = lock_unpoisoned(&io_lock);
         let mut config = load_default_config().map_err(|e| e.to_string())?;
         config.custom_spotify_path = normalized;
         save_default_config(&config).map_err(|e| e.to_string())?;
@@ -247,9 +351,16 @@ pub async fn set_custom_spotify_path(path: Option<String>) -> Result<SystemState
 
 /// Persists [`PatcherConfig`] to `%LOCALAPPDATA%\Sourcetify\config.json`.
 #[tauri::command]
-pub async fn save_config(config: PatcherConfig) -> Result<PatcherConfig, String> {
+pub async fn save_config(
+    runtime: State<'_, AppRuntimeState>,
+    config: PatcherConfig,
+) -> Result<PatcherConfig, String> {
+    let io_lock = Arc::clone(&runtime.io_lock);
+    let audio_bridge = Arc::clone(&runtime.audio_bridge);
     tokio::task::spawn_blocking(move || {
+        let _guard = lock_unpoisoned(&io_lock);
         save_default_config(&config).map_err(|e| e.to_string())?;
+        audio_bridge.set_enabled(config.audio_eq_bridge);
         Ok(config)
     })
     .await
@@ -259,8 +370,13 @@ pub async fn save_config(config: PatcherConfig) -> Result<PatcherConfig, String>
 /// Saves optional `config`, patches Spotify Desktop (`Apps\xpui.spa` + `prefs`),
 /// and automatically restarts Spotify if it was already running.
 #[tauri::command]
-pub async fn apply_patch(config: Option<PatcherConfig>) -> Result<PatchResult, String> {
+pub async fn apply_patch(
+    runtime: State<'_, AppRuntimeState>,
+    config: Option<PatcherConfig>,
+) -> Result<PatchResult, String> {
+    let io_lock = Arc::clone(&runtime.io_lock);
     tokio::task::spawn_blocking(move || {
+        let _guard = lock_unpoisoned(&io_lock);
         let cfg = match config {
             Some(c) => {
                 save_default_config(&c).map_err(|e| e.to_string())?;
@@ -268,8 +384,30 @@ pub async fn apply_patch(config: Option<PatcherConfig>) -> Result<PatchResult, S
             }
             None => load_default_config().map_err(|e| e.to_string())?,
         };
+        let custom = normalize_optional_path(cfg.custom_spotify_path.clone());
+        let pre_det = sourcetify_patcher::detect_spotify(custom.as_deref().map(Path::new));
+        match pre_det.status {
+            SpotifyInstallStatus::FoundOfficial => {}
+            SpotifyInstallStatus::MicrosoftStoreUnsupported => {
+                return Err(
+                    "Microsoft Store Spotify is sandboxed and unsupported; install official Spotify Desktop"
+                        .to_string(),
+                );
+            }
+            SpotifyInstallStatus::NotFound => {
+                return Err("Spotify Desktop installation not found".to_string());
+            }
+        }
         let was_running = stop_spotify_if_running();
-        let res = sourcetify_patcher::apply_patch(&cfg).map_err(|e| e.to_string())?;
+        let res = match sourcetify_patcher::apply_patch(&cfg) {
+            Ok(r) => r,
+            Err(err) => {
+                if was_running && let Err(relaunch_err) = spawn_spotify_detached(&pre_det) {
+                    warn!(%relaunch_err, "Patch failed and Spotify could not be relaunched");
+                }
+                return Err(err.to_string());
+            }
+        };
         let mut spotify_restarted = false;
         if was_running {
             match spawn_spotify_detached(&res.detection) {
@@ -285,6 +423,7 @@ pub async fn apply_patch(config: Option<PatcherConfig>) -> Result<PatchResult, S
             patched_sha256 = %res.patched_sha256,
             dev_mode = res.developer_mode_enabled,
             spotify_restarted,
+            warnings_count = res.warnings.len(),
             "Applied Sourcetify patch to Spotify Desktop"
         );
         let mut result = PatchResult::from(res);
@@ -298,13 +437,41 @@ pub async fn apply_patch(config: Option<PatcherConfig>) -> Result<PatchResult, S
 /// Restores the SHA-256 verified stock `Apps\xpui.spa` and `prefs` files,
 /// automatically restarting Spotify if it was already running.
 #[tauri::command]
-pub async fn restore_stock() -> Result<SystemState, String> {
+pub async fn restore_stock(runtime: State<'_, AppRuntimeState>) -> Result<SystemState, String> {
+    let io_lock = Arc::clone(&runtime.io_lock);
     tokio::task::spawn_blocking(move || {
+        let _guard = lock_unpoisoned(&io_lock);
         let cfg = load_default_config().map_err(|e| e.to_string())?;
         let custom = normalize_optional_path(cfg.custom_spotify_path);
+        let pre_det = sourcetify_patcher::detect_spotify(custom.as_deref().map(Path::new));
+        match pre_det.status {
+            SpotifyInstallStatus::FoundOfficial => {}
+            SpotifyInstallStatus::MicrosoftStoreUnsupported => {
+                return Err(
+                    "Microsoft Store Spotify is sandboxed and unsupported; install official Spotify Desktop"
+                        .to_string(),
+                );
+            }
+            SpotifyInstallStatus::NotFound => {
+                return Err("Spotify Desktop installation not found".to_string());
+            }
+        }
+        let backup_dir = default_backup_dir().map_err(|e| e.to_string())?;
+        if read_backup_manifest(&backup_dir).is_none()
+            || !backup_dir.join("xpui.spa.stock").is_file()
+        {
+            return Err("no stock backup manifest found to restore from".to_string());
+        }
         let was_running = stop_spotify_if_running();
-        let det = sourcetify_patcher::restore_stock(custom.as_deref().map(Path::new))
-            .map_err(|e| e.to_string())?;
+        let det = match sourcetify_patcher::restore_stock(custom.as_deref().map(Path::new)) {
+            Ok(d) => d,
+            Err(err) => {
+                if was_running && let Err(relaunch_err) = spawn_spotify_detached(&pre_det) {
+                    warn!(%relaunch_err, "Restore failed and Spotify could not be relaunched");
+                }
+                return Err(err.to_string());
+            }
+        };
         if was_running && let Err(err) = spawn_spotify_detached(&det) {
             warn!(%err, "Stock Spotify restored, but failed to relaunch Spotify automatically");
         }
@@ -332,16 +499,53 @@ pub async fn launch_spotify() -> Result<(), String> {
 #[tauri::command]
 pub async fn open_external_url(url: String) -> Result<(), String> {
     let trimmed = url.trim().to_string();
-    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
-        return Err(String::from(
-            "only http:// and https:// URLs can be opened externally",
-        ));
+    let after_scheme = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))
+        .ok_or_else(|| String::from("only http:// and https:// URLs can be opened externally"))?;
+    if after_scheme.is_empty()
+        || after_scheme.starts_with('/')
+        || trimmed
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '"' | '\''))
+    {
+        return Err(String::from("invalid external URL"));
     }
     tokio::task::spawn_blocking(move || {
         open::that(&trimmed).map_err(|e| format!("failed to open external URL: {e}"))
     })
     .await
     .map_err(|e| format!("open_external_url task failed: {e}"))?
+}
+
+/// Validates that `candidate` matches a previously verified download inside `updates_dir`.
+pub(crate) fn verify_installer_path(
+    expected: Option<&Path>,
+    candidate: &Path,
+    updates_dir: &Path,
+) -> Result<PathBuf, String> {
+    let expected_path =
+        expected.ok_or_else(|| String::from("no verified update installer has been downloaded"))?;
+    let is_exe = candidate
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("exe"));
+    if !is_exe {
+        return Err(String::from("update installer must be a .exe executable"));
+    }
+    let canon_dir = std::fs::canonicalize(updates_dir)
+        .map_err(|e| format!("updates directory unavailable: {e}"))?;
+    let canon_expected = std::fs::canonicalize(expected_path)
+        .map_err(|e| format!("verified installer missing: {e}"))?;
+    let canon_candidate =
+        std::fs::canonicalize(candidate).map_err(|e| format!("installer path unavailable: {e}"))?;
+
+    if !canon_candidate.starts_with(&canon_dir) || canon_candidate != canon_expected {
+        return Err(String::from(
+            "refusing to launch unverified or unexpected installer path",
+        ));
+    }
+    Ok(canon_candidate)
 }
 
 /// Queries GitHub Releases (`radpower/sourcetify`) for a newer Sourcetify version.
@@ -354,7 +558,11 @@ pub async fn check_for_updates() -> Result<UpdateStatus, String> {
 
 /// Downloads the selected update asset, emits `"update-progress"` events, and verifies SHA-256.
 #[tauri::command]
-pub async fn download_update(app: AppHandle, info: UpdateInfo) -> Result<UpdateStatus, String> {
+pub async fn download_update(
+    app: AppHandle,
+    runtime: State<'_, AppRuntimeState>,
+    info: UpdateInfo,
+) -> Result<UpdateStatus, String> {
     let dest_dir = updates_download_dir();
     let app_handle = app.clone();
     let version = info.version.clone();
@@ -373,17 +581,28 @@ pub async fn download_update(app: AppHandle, info: UpdateInfo) -> Result<UpdateS
     .await
     .map_err(|e| e.to_string())?;
 
+    let verified_path = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+    *lock_unpoisoned(&runtime.verified_installer) = Some(verified_path);
+
     Ok(UpdateStatus::ReadyToInstall {
         info,
         installer_path: path.display().to_string(),
     })
 }
 
-/// Launches the downloaded installer detached with `--update` and exits Sourcetify cleanly.
+/// Launches the verified downloaded installer detached with `--update` and exits Sourcetify cleanly.
 #[tauri::command]
-pub async fn install_update(app: AppHandle, installer_path: String) -> Result<(), String> {
-    let path = PathBuf::from(&installer_path);
-    tokio::task::spawn_blocking(move || launch_installer(&path))
+pub async fn install_update(
+    app: AppHandle,
+    runtime: State<'_, AppRuntimeState>,
+    installer_path: String,
+) -> Result<(), String> {
+    let expected = lock_unpoisoned(&runtime.verified_installer).clone();
+    let candidate = PathBuf::from(&installer_path);
+    let updates_dir = updates_download_dir();
+    let verified = verify_installer_path(expected.as_deref(), &candidate, &updates_dir)?;
+
+    tokio::task::spawn_blocking(move || launch_installer(&verified))
         .await
         .map_err(|e| format!("installer launch task failed: {e}"))?
         .map_err(|e| e.to_string())?;
@@ -469,8 +688,13 @@ pub async fn list_user_extensions() -> Result<Vec<UserExtensionInfo>, String> {
 
 /// Creates or updates a community extension, auto-enables it in config, and returns [`SystemState`].
 #[tauri::command]
-pub async fn save_user_extension(input: SaveUserExtensionInput) -> Result<SystemState, String> {
+pub async fn save_user_extension(
+    runtime: State<'_, AppRuntimeState>,
+    input: SaveUserExtensionInput,
+) -> Result<SystemState, String> {
+    let io_lock = Arc::clone(&runtime.io_lock);
     tokio::task::spawn_blocking(move || {
+        let _guard = lock_unpoisoned(&io_lock);
         let config_path = default_config_path().map_err(|e| e.to_string())?;
         let ext_dir = default_user_extensions_dir().map_err(|e| e.to_string())?;
         let backup_dir = default_backup_dir().ok();
@@ -486,10 +710,13 @@ pub async fn save_user_extension(input: SaveUserExtensionInput) -> Result<System
 /// Imports a `.js` or `.zip` community extension bundle, auto-enables it, and returns [`SystemState`].
 #[tauri::command]
 pub async fn import_user_extension(
+    runtime: State<'_, AppRuntimeState>,
     file_name: String,
     bytes: Vec<u8>,
 ) -> Result<SystemState, String> {
+    let io_lock = Arc::clone(&runtime.io_lock);
     tokio::task::spawn_blocking(move || {
+        let _guard = lock_unpoisoned(&io_lock);
         let config_path = default_config_path().map_err(|e| e.to_string())?;
         let ext_dir = default_user_extensions_dir().map_err(|e| e.to_string())?;
         let backup_dir = default_backup_dir().ok();
@@ -509,8 +736,13 @@ pub async fn import_user_extension(
 
 /// Deletes a community extension from disk, removes it from `enabled_user_extensions`, and returns [`SystemState`].
 #[tauri::command]
-pub async fn delete_user_extension(id: String) -> Result<SystemState, String> {
+pub async fn delete_user_extension(
+    runtime: State<'_, AppRuntimeState>,
+    id: String,
+) -> Result<SystemState, String> {
+    let io_lock = Arc::clone(&runtime.io_lock);
     tokio::task::spawn_blocking(move || {
+        let _guard = lock_unpoisoned(&io_lock);
         let config_path = default_config_path().map_err(|e| e.to_string())?;
         let ext_dir = default_user_extensions_dir().map_err(|e| e.to_string())?;
         let backup_dir = default_backup_dir().ok();
@@ -533,6 +765,87 @@ pub async fn open_user_extensions_folder() -> Result<(), String> {
     })
     .await
     .map_err(|e| format!("failed to open user extensions folder: {e}"))?
+}
+
+/// Lists all saved 1-click Sourcetify configuration profiles.
+#[tauri::command]
+pub async fn list_profiles() -> Result<Vec<SavedProfile>, String> {
+    tokio::task::spawn_blocking(|| {
+        let path = default_profiles_path().map_err(|e| e.to_string())?;
+        list_saved_profiles(&path).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("failed to list profiles: {e}"))?
+}
+
+/// Saves or updates a named 1-click configuration profile.
+#[tauri::command]
+pub async fn save_profile(
+    runtime: State<'_, AppRuntimeState>,
+    name: String,
+    config: PatcherConfig,
+    existing_id: Option<String>,
+) -> Result<SavedProfile, String> {
+    let io_lock = Arc::clone(&runtime.io_lock);
+    tokio::task::spawn_blocking(move || {
+        let _guard = lock_unpoisoned(&io_lock);
+        let path = default_profiles_path().map_err(|e| e.to_string())?;
+        save_saved_profile(&path, &name, &config, existing_id.as_deref()).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("failed to save profile: {e}"))?
+}
+
+/// Deletes a saved profile by ID.
+#[tauri::command]
+pub async fn delete_profile(
+    runtime: State<'_, AppRuntimeState>,
+    id: String,
+) -> Result<bool, String> {
+    let io_lock = Arc::clone(&runtime.io_lock);
+    tokio::task::spawn_blocking(move || {
+        let _guard = lock_unpoisoned(&io_lock);
+        let path = default_profiles_path().map_err(|e| e.to_string())?;
+        delete_saved_profile(&path, &id).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("failed to delete profile: {e}"))?
+}
+
+/// Exports the active [`PatcherConfig`] as formatted JSON.
+#[tauri::command]
+pub async fn export_config_json(config: PatcherConfig) -> Result<String, String> {
+    serde_json::to_string_pretty(&config)
+        .map_err(|e| format!("failed to serialize config JSON: {e}"))
+}
+
+/// Validates and imports a [`PatcherConfig`] JSON document, saving it immediately.
+#[tauri::command]
+pub async fn import_config_json(
+    runtime: State<'_, AppRuntimeState>,
+    json: String,
+) -> Result<PatcherConfig, String> {
+    if json.len() > 512 * 1024 {
+        return Err("imported config JSON exceeds 512 KiB limit".to_string());
+    }
+    let parsed: PatcherConfig =
+        serde_json::from_str(&json).map_err(|e| format!("invalid Sourcetify config JSON: {e}"))?;
+    let io_lock = Arc::clone(&runtime.io_lock);
+    let audio_bridge = Arc::clone(&runtime.audio_bridge);
+    tokio::task::spawn_blocking(move || {
+        let _guard = lock_unpoisoned(&io_lock);
+        save_default_config(&parsed).map_err(|e| e.to_string())?;
+        audio_bridge.set_enabled(parsed.audio_eq_bridge);
+        Ok(parsed)
+    })
+    .await
+    .map_err(|e| format!("failed to import config: {e}"))?
+}
+
+/// Returns live status for the Windows WASAPI audio EQ loopback bridge.
+#[tauri::command]
+pub fn get_audio_bridge_status(runtime: State<'_, AppRuntimeState>) -> AudioBridgeStatus {
+    runtime.audio_bridge.status()
 }
 
 #[cfg(test)]
@@ -566,12 +879,13 @@ mod tests {
     fn catalog_snapshot_exposes_all_v040_catalogs() {
         let cat = CatalogSnapshot::current();
         assert_eq!(cat.themes.len(), 14);
-        assert_eq!(cat.extensions.len(), 14);
+        assert_eq!(cat.extensions.len(), 18);
         assert_eq!(cat.motion_profiles.len(), 3);
-        assert_eq!(cat.player_bar_styles.len(), 12);
-        assert_eq!(cat.button_styles.len(), 7);
-        assert_eq!(cat.profile_banners.len(), 10);
-        assert_eq!(cat.pfp_frames.len(), 10);
+        assert_eq!(cat.player_bar_styles.len(), 8);
+        assert_eq!(cat.button_styles.len(), 5);
+        assert_eq!(cat.pfp_frames.len(), 6);
+        assert_eq!(cat.font_families.len(), 6);
+        assert_eq!(cat.densities.len(), 3);
     }
 
     #[test]
@@ -655,5 +969,21 @@ mod tests {
             .await
             .expect_err("file:// must be rejected");
         assert!(err.contains("http:// and https://"));
+    }
+
+    #[test]
+    fn verify_installer_path_allows_only_verified_exe_in_updates_dir() {
+        let root = TempRoot::new("verify_installer");
+        let updates_dir = root.0.join("updates");
+        std::fs::create_dir_all(&updates_dir).expect("create updates dir");
+        let good_exe = updates_dir.join("Sourcetify-Setup.exe");
+        std::fs::write(&good_exe, b"MZ").expect("write good exe");
+        let other_exe = root.0.join("evil.exe");
+        std::fs::write(&other_exe, b"MZ").expect("write evil exe");
+
+        assert!(verify_installer_path(Some(&good_exe), &good_exe, &updates_dir).is_ok());
+        assert!(verify_installer_path(None, &good_exe, &updates_dir).is_err());
+        assert!(verify_installer_path(Some(&good_exe), &other_exe, &updates_dir).is_err());
+        assert!(verify_installer_path(Some(&other_exe), &other_exe, &updates_dir).is_err());
     }
 }

@@ -31,6 +31,13 @@ pub const UNINSTALLER_EXE_NAME: &str = "Sourcetify-Uninstaller.exe";
 pub const UNINSTALL_REG_KEY: &str =
     r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Sourcetify";
 
+/// Legacy Inno Setup per-user Uninstall registry key (cleaned up on update to avoid duplicates).
+#[cfg(windows)]
+const INNO_UNINSTALL_REG_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\{8F5E3B9A-4D2C-4E91-9A7B-3C1E2D4F6A08}_is1";
+
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 /// Maximum time `--update` waits for a running `sourcetify-app.exe` process to exit.
 const PROCESS_EXIT_WAIT_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -43,10 +50,7 @@ const FILE_REPLACE_RETRIES: usize = 20;
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 #[cfg(feature = "embed-app")]
-const EMBEDDED_APP_EXE: &[u8] = include_bytes!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../target/release/sourcetify-app.exe"
-));
+const EMBEDDED_APP_EXE: &[u8] = include_bytes!(env!("SOURCETIFY_APP_EXE_PATH"));
 
 #[cfg(feature = "embed-app")]
 const EMBEDDED_ICON_ICO: &[u8] = include_bytes!(concat!(
@@ -206,6 +210,7 @@ fn resolve_start_menu_programs_dir() -> io::Result<PathBuf> {
 fn resolve_desktop_dir() -> io::Result<PathBuf> {
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
         if let Ok(output) = Command::new("powershell.exe")
             .args([
                 "-NoProfile",
@@ -215,6 +220,7 @@ fn resolve_desktop_dir() -> io::Result<PathBuf> {
                 "-Command",
                 "[Environment]::GetFolderPath('Desktop')",
             ])
+            .creation_flags(CREATE_NO_WINDOW)
             .output()
             && output.status.success()
         {
@@ -288,6 +294,7 @@ pub fn install(
 
     let estimated_kb = u32::try_from((exe_size_bytes / 1024).max(1)).unwrap_or(u32::MAX);
     register_uninstall_entry(paths, env!("CARGO_PKG_VERSION"), estimated_kb)?;
+    cleanup_legacy_inno_setup(paths);
 
     if relaunch_after {
         launch_detached(&paths.app_exe)?;
@@ -481,10 +488,10 @@ pub fn build_uninstall_reg_commands(
         "\"{}\" --uninstall --silent",
         paths.uninstaller_exe.display()
     );
-    let icon_str = if paths.icon_file.as_os_str().is_empty() {
-        paths.app_exe.display().to_string()
-    } else {
+    let icon_str = if paths.icon_file.is_file() {
         paths.icon_file.display().to_string()
+    } else {
+        paths.app_exe.display().to_string()
     };
     let install_loc = paths.install_dir.display().to_string();
     let est_kb_str = estimated_size_kb.to_string();
@@ -537,7 +544,67 @@ pub fn build_uninstall_reg_commands(
 }
 
 #[cfg(windows)]
+pub fn query_existing_install_dir() -> Option<PathBuf> {
+    use std::os::windows::process::CommandExt;
+
+    for key in [UNINSTALL_REG_KEY, INNO_UNINSTALL_REG_KEY] {
+        let Ok(output) = Command::new("reg.exe")
+            .args(["query", key, "/v", "InstallLocation"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+        else {
+            continue;
+        };
+        if !output.status.success() {
+            continue;
+        }
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        for line in stdout.lines() {
+            let trimmed = line.trim();
+            if let Some(rest) = trimmed.strip_prefix("InstallLocation")
+                && let Some((_, val)) = rest
+                    .split_once("REG_EXPAND_SZ")
+                    .or_else(|| rest.split_once("REG_SZ"))
+            {
+                let cleaned = val.trim().trim_matches('"').trim_end_matches(['\\', '/']);
+                if !cleaned.is_empty() {
+                    let candidate = PathBuf::from(cleaned);
+                    if candidate.is_dir() {
+                        return Some(candidate);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+#[cfg(not(windows))]
+pub fn query_existing_install_dir() -> Option<PathBuf> {
+    None
+}
+
+#[cfg(windows)]
+fn cleanup_legacy_inno_setup(paths: &InstallPaths) {
+    use std::os::windows::process::CommandExt;
+
+    let _ = Command::new("reg.exe")
+        .args(["delete", INNO_UNINSTALL_REG_KEY, "/f"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output();
+
+    for stale in ["unins000.exe", "unins000.dat"] {
+        let _ = remove_file_if_exists(&paths.install_dir.join(stale));
+    }
+}
+
+#[cfg(not(windows))]
+fn cleanup_legacy_inno_setup(_paths: &InstallPaths) {}
+
+#[cfg(windows)]
 fn create_shortcuts(paths: &InstallPaths, icon_target: &Path) -> io::Result<()> {
+    use std::os::windows::process::CommandExt;
+
     fs::create_dir_all(&paths.start_menu_dir)?;
     if let Some(parent) = paths.desktop_shortcut.parent() {
         fs::create_dir_all(parent)?;
@@ -580,6 +647,7 @@ fn create_shortcuts(paths: &InstallPaths, icon_target: &Path) -> io::Result<()> 
             "-Command",
             &combined,
         ])
+        .creation_flags(CREATE_NO_WINDOW)
         .output()?;
 
     if !output.status.success() {
@@ -603,8 +671,13 @@ fn register_uninstall_entry(
     version: &str,
     estimated_size_kb: u32,
 ) -> io::Result<()> {
+    use std::os::windows::process::CommandExt;
+
     for args in build_uninstall_reg_commands(paths, version, estimated_size_kb) {
-        let output = Command::new("reg.exe").args(&args).output()?;
+        let output = Command::new("reg.exe")
+            .args(&args)
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(io::Error::other(format!(
@@ -626,8 +699,11 @@ fn register_uninstall_entry(
 
 #[cfg(windows)]
 fn unregister_uninstall_entry() -> io::Result<()> {
+    use std::os::windows::process::CommandExt;
+
     let _ = Command::new("reg.exe")
         .args(["delete", UNINSTALL_REG_KEY, "/f"])
+        .creation_flags(CREATE_NO_WINDOW)
         .output()?;
     Ok(())
 }
@@ -639,12 +715,15 @@ fn unregister_uninstall_entry() -> io::Result<()> {
 
 #[cfg(windows)]
 fn wait_for_process_exit(image_name: &str, timeout: Duration) {
+    use std::os::windows::process::CommandExt;
+
     let deadline = Instant::now() + timeout;
     let filter = format!("IMAGENAME eq {image_name}");
 
     while Instant::now() < deadline {
         let Ok(output) = Command::new("tasklist.exe")
             .args(["/FI", &filter, "/NH"])
+            .creation_flags(CREATE_NO_WINDOW)
             .output()
         else {
             break;
@@ -688,16 +767,19 @@ pub fn launch_detached(exe_path: &Path) -> io::Result<()> {
 #[cfg(windows)]
 fn schedule_self_cleanup(uninstaller_exe: &Path, install_dir: &Path) {
     use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     const DETACHED_PROCESS: u32 = 0x0000_0008;
 
-    let script = format!(
-        "ping 127.0.0.1 -n 3 >nul & del /f /q \"{}\" & rmdir \"{}\"",
-        uninstaller_exe.display(),
-        install_dir.display()
-    );
-    let _ = Command::new("cmd.exe")
-        .args(["/C", &script])
+    let _ = Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-WindowStyle",
+            "Hidden",
+            "-Command",
+            "Start-Sleep -Seconds 2; Remove-Item -LiteralPath $env:SOURCETIFY_UNINST_EXE -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $env:SOURCETIFY_INSTALL_DIR -ErrorAction SilentlyContinue",
+        ])
+        .env("SOURCETIFY_UNINST_EXE", uninstaller_exe)
+        .env("SOURCETIFY_INSTALL_DIR", install_dir)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::io::{Cursor, Read as _};
 use std::path::{Component, Path, PathBuf};
 
@@ -5,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use zip::ZipArchive;
 
 use crate::config::sourcetify_data_dir;
+use crate::fs_util::{replace_file_atomic, unique_tmp_path};
 use crate::{PatcherError, Result};
 
 /// Maximum permitted size for a single plugin `.js` or `.css` file (512 KiB).
@@ -181,12 +183,12 @@ fn write_atomic_text(path: &Path, content: &str) -> Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, content.as_bytes())?;
-    if path.exists() {
-        let _ = std::fs::remove_file(path);
+    let tmp = unique_tmp_path(path, "plugin");
+    if let Err(err) = std::fs::write(&tmp, content.as_bytes()) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err.into());
     }
-    std::fs::rename(&tmp, path)?;
+    replace_file_atomic(&tmp, path)?;
     Ok(())
 }
 
@@ -220,6 +222,16 @@ struct JsHeaderMeta {
     description: Option<String>,
 }
 
+fn parse_header_tag<'a>(tag_line: &'a str, tag: &str) -> Option<&'a str> {
+    let rest = tag_line.strip_prefix(tag)?;
+    let first = rest.chars().next()?;
+    if !first.is_whitespace() {
+        return None;
+    }
+    let val = rest.trim();
+    (!val.is_empty()).then_some(val)
+}
+
 fn parse_js_header_comments(js: &str) -> JsHeaderMeta {
     let mut meta = JsHeaderMeta::default();
     for line in js.lines().take(32) {
@@ -231,31 +243,16 @@ fn parse_js_header_comments(js: &str) -> JsHeaderMeta {
         let Some(tag_line) = rest else {
             continue;
         };
-        if let Some(val) = tag_line.strip_prefix("@id") {
-            let v = val.trim();
-            if !v.is_empty() {
-                meta.id = Some(v.to_string());
-            }
-        } else if let Some(val) = tag_line.strip_prefix("@name") {
-            let v = val.trim();
-            if !v.is_empty() {
-                meta.name = Some(v.to_string());
-            }
-        } else if let Some(val) = tag_line.strip_prefix("@version") {
-            let v = val.trim();
-            if !v.is_empty() {
-                meta.version = Some(v.to_string());
-            }
-        } else if let Some(val) = tag_line.strip_prefix("@author") {
-            let v = val.trim();
-            if !v.is_empty() {
-                meta.author = Some(v.to_string());
-            }
-        } else if let Some(val) = tag_line.strip_prefix("@description") {
-            let v = val.trim();
-            if !v.is_empty() {
-                meta.description = Some(v.to_string());
-            }
+        if let Some(val) = parse_header_tag(tag_line, "@id") {
+            meta.id = Some(val.to_string());
+        } else if let Some(val) = parse_header_tag(tag_line, "@name") {
+            meta.name = Some(val.to_string());
+        } else if let Some(val) = parse_header_tag(tag_line, "@version") {
+            meta.version = Some(val.to_string());
+        } else if let Some(val) = parse_header_tag(tag_line, "@author") {
+            meta.author = Some(val.to_string());
+        } else if let Some(val) = parse_header_tag(tag_line, "@description") {
+            meta.description = Some(val.to_string());
         }
     }
     meta
@@ -309,65 +306,72 @@ fn load_dir_extension(ext_dir: &Path) -> Result<Option<UserExtensionInfo>> {
     Ok(None)
 }
 
+fn load_standalone_js_extension(path: &Path) -> Result<UserExtensionInfo> {
+    let meta = std::fs::metadata(path)?;
+    if meta.len() > MAX_PLUGIN_FILE_BYTES as u64 {
+        return Err(PatcherError::ConfigError(format!(
+            "plugin file '{}' exceeds {MAX_PLUGIN_FILE_BYTES} byte limit",
+            path.display()
+        )));
+    }
+    let js_code = std::fs::read_to_string(path)?;
+    let header = parse_js_header_comments(&js_code);
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("plugin");
+    let id = match header.id {
+        Some(ref raw_id) => {
+            validate_extension_id(raw_id)?;
+            raw_id.clone()
+        }
+        None => slugify_id(stem)?,
+    };
+    Ok(UserExtensionInfo {
+        id,
+        name: header.name.unwrap_or_else(|| stem.to_string()),
+        version: header.version.unwrap_or_else(default_version),
+        author: header.author.unwrap_or_else(default_author),
+        description: header.description.unwrap_or_default(),
+        category: default_category(),
+        js_code,
+        css_code: String::new(),
+        folder_path: path.to_string_lossy().to_string(),
+    })
+}
+
 /// Scans `dir` for community extensions (`<dir>/<id>/manifest.json` or standalone `*.js` files),
-/// reads their JS/CSS payloads safely, and returns them sorted by name.
+/// skipping individual malformed entries, deduplicating by ID (preferring directory extensions),
+/// and returning them sorted by name.
 pub fn list_user_extensions(dir: &Path) -> Result<Vec<UserExtensionInfo>> {
     if !dir.is_dir() {
         return Ok(Vec::new());
     }
 
-    let mut out = Vec::new();
+    // Track whether the stored extension came from a directory (`true`) so directories
+    // take precedence over standalone `.js` files with the same ID.
+    let mut by_id: HashMap<String, (bool, UserExtensionInfo)> = HashMap::new();
     for entry in std::fs::read_dir(dir)? {
-        let entry = entry?;
+        let Ok(entry) = entry else {
+            continue;
+        };
         let path = entry.path();
         if path.is_dir() {
-            match load_dir_extension(&path) {
-                Ok(Some(info)) => out.push(info),
-                Ok(None) => {}
-                Err(err) => {
-                    return Err(err);
-                }
+            if let Ok(Some(info)) = load_dir_extension(&path) {
+                by_id.insert(info.id.clone(), (true, info));
             }
         } else if path.is_file()
             && path
                 .extension()
                 .and_then(|e| e.to_str())
                 .is_some_and(|e| e.eq_ignore_ascii_case("js"))
+            && let Ok(info) = load_standalone_js_extension(&path)
         {
-            let meta = std::fs::metadata(&path)?;
-            if meta.len() > MAX_PLUGIN_FILE_BYTES as u64 {
-                return Err(PatcherError::ConfigError(format!(
-                    "plugin file '{}' exceeds {MAX_PLUGIN_FILE_BYTES} byte limit",
-                    path.display()
-                )));
-            }
-            let js_code = std::fs::read_to_string(&path)?;
-            let header = parse_js_header_comments(&js_code);
-            let stem = path
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or("plugin");
-            let id = match header.id {
-                Some(ref raw_id) => {
-                    validate_extension_id(raw_id)?;
-                    raw_id.clone()
-                }
-                None => slugify_id(stem)?,
-            };
-            out.push(UserExtensionInfo {
-                id: id.clone(),
-                name: header.name.unwrap_or_else(|| stem.to_string()),
-                version: header.version.unwrap_or_else(default_version),
-                author: header.author.unwrap_or_else(default_author),
-                description: header.description.unwrap_or_default(),
-                category: default_category(),
-                js_code,
-                css_code: String::new(),
-                folder_path: path.to_string_lossy().to_string(),
-            });
+            by_id.entry(info.id.clone()).or_insert((false, info));
         }
     }
 
+    let mut out: Vec<UserExtensionInfo> = by_id.into_values().map(|(_, info)| info).collect();
     out.sort_by(|a, b| {
         a.name
             .to_ascii_lowercase()
@@ -447,7 +451,11 @@ fn save_user_extension_with_category(
         description: manifest.description,
         category: cat,
         js_code: input.js_code.clone(),
-        css_code: input.css_code.clone(),
+        css_code: if has_css {
+            input.css_code.clone()
+        } else {
+            String::new()
+        },
         folder_path: ext_dir.to_string_lossy().to_string(),
     })
 }
@@ -587,7 +595,10 @@ pub fn import_user_extension_bytes(
                     "zip declared uncompressed size exceeds {MAX_ZIP_EXTRACTED_BYTES} byte limit"
                 )));
             }
-            if !entry.is_dir() && (clean == "manifest.json" || clean.ends_with("/manifest.json")) {
+            if !entry.is_dir()
+                && !clean.to_ascii_lowercase().starts_with("__macosx/")
+                && (clean == "manifest.json" || clean.ends_with("/manifest.json"))
+            {
                 let prefix = clean
                     .strip_suffix("manifest.json")
                     .unwrap_or("")
@@ -616,8 +627,11 @@ pub fn import_user_extension_bytes(
             let Some(rel_str) = rel.map(str::trim).filter(|s| !s.is_empty()) else {
                 return Ok(String::new());
             };
-            let _ = resolve_safe_entry(Path::new("."), rel_str)?;
-            let target = format!("{prefix}{rel_str}");
+            let clean_rel = validate_zip_entry_rel_path(rel_str)?;
+            if clean_rel.is_empty() {
+                return Ok(String::new());
+            }
+            let target = format!("{prefix}{clean_rel}");
             if let Some(idx) = normalized_names.iter().position(|n| n == &target) {
                 read_zip_entry_utf8_bounded(&mut archive, idx, &mut total_read)
             } else {
@@ -627,6 +641,11 @@ pub fn import_user_extension_bytes(
 
         let js_code = read_rel_from_zip(manifest.entry_js.as_deref())?;
         let css_code = read_rel_from_zip(manifest.entry_css.as_deref())?;
+        if js_code.trim().is_empty() && css_code.trim().is_empty() {
+            return Err(PatcherError::ConfigError(
+                "plugin zip archive contains no matching JS or CSS entry files".into(),
+            ));
+        }
 
         let input = SaveUserExtensionInput {
             id: manifest.id,
@@ -645,7 +664,7 @@ pub fn import_user_extension_bytes(
     )))
 }
 
-/// Deletes a community extension directory (or standalone `.js`) inside `dir` after validating `id`.
+/// Deletes a community extension directory (or matching standalone `.js`) inside `dir` after validating `id`.
 pub fn delete_user_extension(dir: &Path, id: &str) -> Result<()> {
     validate_extension_id(id)?;
     let ext_dir = dir.join(id);
@@ -656,7 +675,112 @@ pub fn delete_user_extension(dir: &Path, id: &str) -> Result<()> {
     if standalone.is_file() {
         std::fs::remove_file(&standalone)?;
     }
+    if dir.is_dir() {
+        for entry in std::fs::read_dir(dir)? {
+            let Ok(entry) = entry else {
+                continue;
+            };
+            let path = entry.path();
+            if path.is_file()
+                && path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("js"))
+                && let Ok(info) = load_standalone_js_extension(&path)
+                && info.id == id
+            {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+    }
     Ok(())
+}
+
+/// Diagnostic finding emitted by the Plugin Conflict Guard static analyzer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginDiagnostic {
+    pub severity: String,
+    pub code: String,
+    pub message: String,
+}
+
+/// Statically inspects a community extension's CSS and JS (including CSS inside template literals)
+/// for overly broad selectors or aggressive runtime patterns that break Spotify's layout.
+#[must_use]
+pub fn audit_user_extension(ext: &UserExtensionInfo) -> Vec<PluginDiagnostic> {
+    let mut diagnostics = Vec::new();
+    let combined = format!("{}\n{}", ext.css_code, ext.js_code);
+    let lower = combined.to_ascii_lowercase();
+
+    if lower.contains("[data-testid*=\"ad\"]") || lower.contains("[data-testid*='ad']") {
+        diagnostics.push(PluginDiagnostic {
+            severity: String::from("warning"),
+            code: String::from("broad-ad-selector"),
+            message: String::from(
+                "Uses [data-testid*=\"ad\"], which also matches entity-header, tracklist-header, and date-added and hides Spotify playlists/profiles.",
+            ),
+        });
+    }
+
+    if lower.contains("[class*=\"header\"]") || lower.contains("[class*='header']") {
+        let hides = lower.contains("display: none") || lower.contains("display:none");
+        if hides {
+            diagnostics.push(PluginDiagnostic {
+                severity: String::from("warning"),
+                code: String::from("broad-header-hide"),
+                message: String::from(
+                    "Combines [class*=\"header\"] with display:none, which can collapse Spotify navigation or playlist headers.",
+                ),
+            });
+        }
+    }
+
+    let compact: String = lower.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+    if compact.contains("body{display:none") || compact.contains("*{display:none") {
+        diagnostics.push(PluginDiagnostic {
+            severity: String::from("error"),
+            code: String::from("blanket-hide"),
+            message: String::from(
+                "Contains a blanket body/* display:none rule that can render Spotify completely blank.",
+            ),
+        });
+    }
+
+    if lower.contains("document.write(") {
+        diagnostics.push(PluginDiagnostic {
+            severity: String::from("warning"),
+            code: String::from("document-write"),
+            message: String::from(
+                "Calls document.write(), which can wipe Spotify's DOM after load.",
+            ),
+        });
+    }
+
+    // Detect setInterval(..., N) where N < 50ms.
+    let mut rest = lower.as_str();
+    while let Some(idx) = rest.find("setinterval(") {
+        let after = &rest[idx + "setinterval(".len()..];
+        let window = &after[..after.len().min(600)];
+        if let Some(comma_pos) = window.rfind(',') {
+            let num_part = window[comma_pos + 1..].trim_start();
+            let digits: String = num_part.chars().take_while(char::is_ascii_digit).collect();
+            if let Ok(ms) = digits.parse::<u32>()
+                && ms < 50
+            {
+                diagnostics.push(PluginDiagnostic {
+                    severity: String::from("warning"),
+                    code: String::from("tight-interval"),
+                    message: format!(
+                        "Uses a very tight setInterval ({ms}ms) that may increase CPU usage and cause UI stutter."
+                    ),
+                });
+                break;
+            }
+        }
+        rest = after;
+    }
+
+    diagnostics
 }
 
 /// Loads only the community extensions whose IDs appear in `enabled_ids`.
@@ -795,5 +919,36 @@ mod tests {
             w.finish().expect("finish evil");
         }
         assert!(import_user_extension_bytes(dir.path(), "evil.zip", evil_buf.get_ref()).is_err());
+    }
+
+    #[test]
+    fn audits_community_extensions_for_layout_breaking_patterns() {
+        let risky = UserExtensionInfo {
+            id: "adblock-old".into(),
+            name: "Old Adblock".into(),
+            version: "1.0.0".into(),
+            author: "Tester".into(),
+            description: "Risky".into(),
+            category: "Community".into(),
+            js_code: r#"const css = `[data-testid*="ad"] { display: none !important; }`; setInterval(() => {}, 16);"#.into(),
+            css_code: String::new(),
+            folder_path: "/tmp/adblock-old".into(),
+        };
+        let diags = audit_user_extension(&risky);
+        assert!(diags.iter().any(|d| d.code == "broad-ad-selector"));
+        assert!(diags.iter().any(|d| d.code == "tight-interval"));
+
+        let safe = UserExtensionInfo {
+            id: "adblock-safe".into(),
+            name: "Safe Adblock".into(),
+            version: "1.0.1".into(),
+            author: "Tester".into(),
+            description: "Safe".into(),
+            category: "Community".into(),
+            js_code: r#"const css = `[data-testid="ad-slot"] { display: none !important; }`; setInterval(() => {}, 400);"#.into(),
+            css_code: String::new(),
+            folder_path: "/tmp/adblock-safe".into(),
+        };
+        assert!(audit_user_extension(&safe).is_empty());
     }
 }

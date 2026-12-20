@@ -396,111 +396,59 @@ export const THEME_PRESETS: readonly ThemePreset[] = [
   },
 ] as const;
 
-export function getThemePreset(id: string): ThemePreset {
+export function getThemePreset(
+  id: string,
+  customTheme?: {
+    name: string;
+    canvas: string;
+    sidebar: string;
+    surface: string;
+    raised: string;
+    text: string;
+    subtext: string;
+    accent: string;
+    border: string;
+    is_light: boolean;
+  } | null,
+): ThemePreset {
+  if (id === "custom" && customTheme) {
+    const isLight = customTheme.is_light;
+    const onAccent = isLightLuminance(customTheme.accent) ? "#050505" : "#ffffff";
+    return {
+      id: "noir-emerald",
+      name: customTheme.name || "Custom Theme",
+      tagline: "Custom Palette",
+      category: "studio",
+      description: "User-authored theme palette.",
+      isLight,
+      swatches: [customTheme.canvas, customTheme.raised, customTheme.accent],
+      previewVars: {
+        canvas: customTheme.canvas,
+        sidebar: customTheme.sidebar,
+        surface: customTheme.surface,
+        elevated: customTheme.raised,
+        hover: customTheme.raised,
+        border: customTheme.border || (isLight ? "rgba(15,23,32,0.10)" : "rgba(255,255,255,0.08)"),
+        fg: customTheme.text,
+        muted: customTheme.subtext,
+        faint: customTheme.subtext,
+        accent: customTheme.accent,
+        accentHover: customTheme.accent,
+        onAccent,
+        heroGlow: `${customTheme.accent}2b`,
+      },
+    };
+  }
   return (
     THEME_PRESETS.find((preset) => preset.id === id) ?? THEME_PRESETS[0]
   );
 }
 
-export interface ProfileBannerVisual {
-  id: string;
-  label: string;
-  backgroundImage: string;
-  overlayTint: string;
-}
-
-export const PROFILE_BANNER_VISUALS: readonly ProfileBannerVisual[] = [
-  {
-    id: "none",
-    label: "None",
-    backgroundImage: "none",
-    overlayTint: "transparent",
-  },
-  {
-    id: "emerald-aurora",
-    label: "Emerald Aurora",
-    backgroundImage:
-      "radial-gradient(circle at 18% 24%, rgba(127, 227, 196, 0.34), transparent 55%), radial-gradient(circle at 84% 72%, rgba(29, 185, 84, 0.28), transparent 52%), linear-gradient(135deg, rgba(16, 46, 36, 0.85), rgba(8, 12, 16, 0.92))",
-    overlayTint: "rgba(127, 227, 196, 0.14)",
-  },
-  {
-    id: "cyber-grid",
-    label: "Cyber Grid",
-    backgroundImage:
-      "linear-gradient(rgba(124, 216, 230, 0.16) 1px, transparent 1px), linear-gradient(90deg, rgba(124, 216, 230, 0.16) 1px, transparent 1px), linear-gradient(135deg, rgba(14, 22, 36, 0.92), rgba(7, 11, 18, 0.96))",
-    overlayTint: "rgba(124, 216, 230, 0.14)",
-  },
-  {
-    id: "midnight-cosmos",
-    label: "Midnight Cosmos",
-    backgroundImage:
-      "radial-gradient(circle at 22% 28%, rgba(183, 156, 255, 0.36), transparent 52%), radial-gradient(circle at 78% 26%, rgba(124, 216, 230, 0.24), transparent 48%), linear-gradient(135deg, rgba(22, 16, 46, 0.92), rgba(7, 5, 16, 0.95))",
-    overlayTint: "rgba(183, 156, 255, 0.15)",
-  },
-  {
-    id: "sunset-horizon",
-    label: "Sunset Horizon",
-    backgroundImage:
-      "radial-gradient(circle at 25% 25%, rgba(244, 164, 108, 0.38), transparent 54%), radial-gradient(circle at 82% 76%, rgba(240, 106, 130, 0.28), transparent 50%), linear-gradient(135deg, rgba(44, 20, 14, 0.92), rgba(14, 8, 6, 0.95))",
-    overlayTint: "rgba(244, 164, 108, 0.15)",
-  },
-  {
-    id: "nordic-mist",
-    label: "Nordic Mist",
-    backgroundImage:
-      "radial-gradient(circle at 18% 28%, rgba(134, 224, 190, 0.26), transparent 55%), radial-gradient(circle at 84% 70%, rgba(124, 216, 230, 0.26), transparent 52%), linear-gradient(135deg, rgba(20, 34, 46, 0.9), rgba(10, 16, 24, 0.95))",
-    overlayTint: "rgba(134, 224, 190, 0.12)",
-  },
-  {
-    id: "star-wars-hyperspace",
-    label: "Hyperspace Jump",
-    backgroundImage:
-      "repeating-linear-gradient(96deg, rgba(139, 233, 253, 0.20) 0px, rgba(139, 233, 253, 0.20) 2px, transparent 2px, transparent 22px), radial-gradient(circle at 75% 40%, rgba(125, 211, 252, 0.34), transparent 52%), linear-gradient(135deg, rgba(4, 10, 26, 0.96), rgba(2, 4, 12, 0.98))",
-    overlayTint: "rgba(139, 233, 253, 0.16)",
-  },
-  {
-    id: "tatooine-twin-suns",
-    label: "Tatooine Twin Suns",
-    backgroundImage:
-      "radial-gradient(circle at 72% 34%, rgba(255, 224, 130, 0.72) 0%, rgba(255, 160, 72, 0.32) 16%, transparent 34%), radial-gradient(circle at 84% 50%, rgba(255, 120, 70, 0.56) 0%, rgba(255, 100, 60, 0.22) 12%, transparent 28%), linear-gradient(180deg, rgba(44, 20, 18, 0.92) 0%, rgba(26, 12, 10, 0.96) 100%)",
-    overlayTint: "rgba(255, 160, 72, 0.18)",
-  },
-  {
-    id: "cyberpunk-nightcity",
-    label: "Night City 2077",
-    backgroundImage:
-      "linear-gradient(rgba(0, 240, 255, 0.15) 1px, transparent 1px), linear-gradient(90deg, rgba(252, 238, 10, 0.14) 1px, transparent 1px), radial-gradient(circle at 20% 25%, rgba(255, 42, 109, 0.34), transparent 52%), linear-gradient(135deg, rgba(11, 13, 28, 0.95), rgba(6, 7, 14, 0.98))",
-    overlayTint: "rgba(252, 238, 10, 0.16)",
-  },
-  {
-    id: "sakura-zen",
-    label: "Sakura Zen",
-    backgroundImage:
-      "radial-gradient(circle at 22% 28%, rgba(244, 168, 196, 0.38), transparent 48%), radial-gradient(circle at 80% 68%, rgba(235, 188, 186, 0.28), transparent 52%), linear-gradient(135deg, rgba(32, 20, 38, 0.92), rgba(16, 12, 24, 0.96))",
-    overlayTint: "rgba(244, 168, 196, 0.16)",
-  },
-] as const;
-
-export function getProfileBannerVisual(id: string): ProfileBannerVisual {
-  return (
-    PROFILE_BANNER_VISUALS.find((banner) => banner.id === id) ??
-    PROFILE_BANNER_VISUALS[1]
-  );
-}
-
-/**
- * Validates a custom profile banner image URL strictly (`https://` only, no CSS-breaking chars).
- */
-export function sanitizeBannerUrl(url?: string | null): string | null {
-  if (!url) {
-    return null;
-  }
-  const trimmed = url.trim();
-  if (!trimmed.startsWith("https://") || trimmed.length > 512) {
-    return null;
-  }
-  if (/["'();<>\s]/.test(trimmed)) {
-    return null;
-  }
-  return trimmed;
+function isLightLuminance(hex: string): boolean {
+  const clean = hex.trim().replace(/^#/, "");
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return true;
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.52;
 }

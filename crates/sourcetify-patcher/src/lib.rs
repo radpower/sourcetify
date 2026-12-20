@@ -5,7 +5,9 @@ pub mod backup;
 pub mod catalog;
 pub mod config;
 pub mod detect;
+mod fs_util;
 pub mod prefs;
+pub mod profiles;
 pub mod spa;
 pub mod user_ext;
 
@@ -19,33 +21,36 @@ pub use backup::{
     record_patched_sha256, restore_stock_files,
 };
 pub use catalog::{
-    ALL_BUTTON_STYLES, ALL_EXTENSIONS, ALL_MOTION_PROFILES, ALL_PFP_FRAMES, ALL_PLAYER_BAR_STYLES,
-    ALL_PROFILE_BANNERS, ALL_THEMES, ElementStyleMeta, ExtensionMeta, MotionProfileMeta, ThemeMeta,
-    generate_customization_css, generate_customization_css_with_banner, generate_extensions_js,
-    generate_extensions_js_with_banner, generate_extensions_js_with_plugins, generate_perf_css,
-    generate_theme_css, generate_user_extensions_css, sanitize_banner_url,
+    ALL_BUTTON_STYLES, ALL_DENSITIES, ALL_EXTENSIONS, ALL_FONT_FAMILIES, ALL_MOTION_PROFILES,
+    ALL_PFP_FRAMES, ALL_PLAYER_BAR_STYLES, ALL_THEMES, ElementStyleMeta, ExtensionMeta,
+    MotionProfileMeta, ThemeMeta, generate_customization_css, generate_extensions_js,
+    generate_extensions_js_with_plugins, generate_perf_css, generate_theme_css,
+    generate_theme_css_with_custom, generate_user_extensions_css, generate_user_plugin_js,
 };
 pub use config::{
-    DEFAULT_BUTTON_STYLE, DEFAULT_MOTION_PROFILE, DEFAULT_PFP_FRAME_STYLE,
-    DEFAULT_PLAYER_BAR_STYLE, DEFAULT_PROFILE_BANNER_PRESET, DEFAULT_THEME_ID, PatcherConfig,
-    default_backup_dir, default_config_path, default_enabled_extensions, load_config,
-    load_default_config, save_config, save_default_config, sourcetify_data_dir,
+    CustomThemePalette, DEFAULT_BUTTON_STYLE, DEFAULT_FONT_FAMILY, DEFAULT_MOTION_PROFILE,
+    DEFAULT_PFP_FRAME_STYLE, DEFAULT_PLAYER_BAR_STYLE, DEFAULT_THEME_ID, DEFAULT_TRACKLIST_DENSITY,
+    PatcherConfig, default_backup_dir, default_config_path, default_enabled_extensions,
+    load_config, load_default_config, save_config, save_default_config, sourcetify_data_dir,
 };
 pub use detect::{
     PatchStatus, SpotifyDetection, SpotifyInstallStatus, detect_spotify,
     detect_spotify_with_candidates,
 };
 pub use prefs::{is_developer_mode_enabled, set_developer_mode};
+pub use profiles::{
+    SavedProfile, default_profiles_path, delete_profile, list_profiles, save_profile,
+};
 pub use spa::{
-    MAX_BANNER_IMAGE_BYTES, SOURCETIFY_END_MARKER, SOURCETIFY_START_MARKER, detect_image_extension,
-    is_spa_patched, patch_index_html, patch_spa, patch_spa_with_assets, patch_spa_with_config,
+    SOURCETIFY_END_MARKER, SOURCETIFY_START_MARKER, is_spa_patched, patch_index_html,
+    patch_index_html_with_plugins, patch_spa, patch_spa_with_assets, patch_spa_with_config,
     patch_spa_with_config_and_plugins, read_spa_manifest_version, strip_index_html,
 };
 pub use user_ext::{
-    MAX_PLUGIN_FILE_BYTES, MAX_ZIP_EXTRACTED_BYTES, SaveUserExtensionInput, UserExtensionInfo,
-    UserExtensionManifest, default_user_extensions_dir, delete_user_extension,
-    import_user_extension_bytes, list_user_extensions, load_enabled_user_extensions,
-    resolve_safe_entry, save_user_extension, validate_extension_id,
+    MAX_PLUGIN_FILE_BYTES, MAX_ZIP_EXTRACTED_BYTES, PluginDiagnostic, SaveUserExtensionInput,
+    UserExtensionInfo, UserExtensionManifest, audit_user_extension, default_user_extensions_dir,
+    delete_user_extension, import_user_extension_bytes, list_user_extensions,
+    load_enabled_user_extensions, resolve_safe_entry, save_user_extension, validate_extension_id,
 };
 
 /// Patcher result alias.
@@ -79,6 +84,8 @@ pub struct PatchApplyResult {
     pub backup_manifest: BackupManifest,
     pub patched_sha256: String,
     pub developer_mode_enabled: bool,
+    #[serde(default)]
+    pub warnings: Vec<String>,
 }
 
 fn require_official_detection(detection: SpotifyDetection) -> Result<SpotifyDetection> {
@@ -135,7 +142,8 @@ pub fn apply_patch_to_detection_with_plugins(
         detection.version.as_deref(),
     )?;
 
-    let patched_sha256 = patch_spa_with_config_and_plugins(xpui_spa, config, user_plugins)?;
+    let (patched_sha256, warnings) =
+        spa::patch_spa_with_config_and_plugins_ex(xpui_spa, config, user_plugins)?;
     let backup_manifest = record_patched_sha256(backup_dir, &patched_sha256)?;
 
     let dev_mode = config.enabled_extensions.iter().any(|e| e == "dev-tools");
@@ -152,6 +160,7 @@ pub fn apply_patch_to_detection_with_plugins(
         backup_manifest,
         patched_sha256,
         developer_mode_enabled: dev_mode,
+        warnings,
     })
 }
 
@@ -465,14 +474,28 @@ mod tests {
                 .expect("read theme");
             assert!(theme.contains(".track-toast-badge"));
 
+            let mut html = String::new();
+            zip.by_name("index.html")
+                .expect("index.html")
+                .read_to_string(&mut html)
+                .expect("read html");
+            assert!(html.contains("/sourcetify/plugins/track-toast.js"));
+
             let mut js = String::new();
             zip.by_name("sourcetify/extensions.js")
                 .expect("extensions.js")
                 .read_to_string(&mut js)
                 .expect("read js");
             assert!(js.contains("window.__sourcetifyApi"));
-            assert!(js.contains("const __pluginId = \"track-toast\";"));
-            assert!(js.contains("Sourcetify.getCurrentTrack()"));
+            assert!(!js.contains("const __pluginId = \"track-toast\";"));
+
+            let mut plugin_js = String::new();
+            zip.by_name("sourcetify/plugins/track-toast.js")
+                .expect("plugin js")
+                .read_to_string(&mut plugin_js)
+                .expect("read plugin js");
+            assert!(plugin_js.contains("const __pluginId = \"track-toast\";"));
+            assert!(plugin_js.contains("Sourcetify.getCurrentTrack()"));
         }
 
         delete_user_extension(&ext_dir, "track-toast").expect("delete user ext");

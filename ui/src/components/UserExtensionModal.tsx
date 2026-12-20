@@ -86,9 +86,15 @@ Sourcetify.onDomChange(() => {
 
 Sourcetify.onDomChange(() => {
   const track = Sourcetify.getCurrentTrack();
+  const label = track?.title ? "120Hz · " + track.title.slice(0, 18) : "120Hz SDK";
+  const existing = document.querySelector('[data-sourcetify-widget-id="player-bar-badge"]');
+  if (existing) {
+    if (existing.textContent !== label) existing.textContent = label;
+    return;
+  }
   const el = document.createElement("span");
   el.className = "sourcetify-sdk-pill";
-  el.textContent = track?.title ? "120Hz · " + track.title.slice(0, 18) : "120Hz SDK";
+  el.textContent = label;
   Sourcetify.addPlayerWidget("player-bar-badge", el);
 });
 `,

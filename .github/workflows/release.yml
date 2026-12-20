@@ -74,7 +74,14 @@ jobs:
             $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           }
           if ($iscc) {
-            & $iscc installer\sourcetify.iss
+            $cargoToml = Get-Content -Path Cargo.toml -Raw
+            $versionMatch = [regex]::Match($cargoToml, '(?ms)^\[workspace\.package\].*?^version\s*=\s*"([^"]+)"')
+            if ($versionMatch.Success) {
+              $appVersion = $versionMatch.Groups[1].Value
+              & $iscc "/DMyAppVersion=$appVersion" installer\sourcetify.iss
+            } else {
+              & $iscc installer\sourcetify.iss
+            }
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             $sums = Get-ChildItem -Path dist -Filter "*.exe" | Sort-Object Name | ForEach-Object {
               $hash = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()

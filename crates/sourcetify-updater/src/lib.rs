@@ -152,12 +152,22 @@ pub async fn download_update(
 ) -> Result<PathBuf> {
     let parsed_url = Url::parse(&info.download_url)
         .map_err(|err| UpdaterError::Config(format!("invalid download URL: {err}")))?;
-    if !matches!(parsed_url.scheme(), "http" | "https") {
+    if !github::is_allowed_update_url(&parsed_url) {
         return Err(UpdaterError::Config(format!(
-            "unsupported download URL scheme '{}'",
+            "unsupported download URL scheme '{}'; HTTPS is required",
             parsed_url.scheme()
         )));
     }
+
+    let expected_sha = info
+        .sha256
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            UpdaterError::Config("update release is missing a required SHA-256 checksum".into())
+        })?
+        .to_string();
 
     let safe_name = sanitize_asset_filename(&info.asset_name)?;
     tokio::fs::create_dir_all(dest_dir).await?;
@@ -223,26 +233,22 @@ pub async fn download_update(
         return Err(err);
     }
 
-    if let Some(expected_sha) = info.sha256.as_deref() {
-        let part_clone = part_path.clone();
-        let expected_owned = expected_sha.to_string();
-        let matches =
-            tokio::task::spawn_blocking(move || verify_sha256(&part_clone, &expected_owned))
-                .await
-                .map_err(|err| UpdaterError::Internal(err.to_string()))??;
+    let part_clone = part_path.clone();
+    let matches = tokio::task::spawn_blocking(move || verify_sha256(&part_clone, &expected_sha))
+        .await
+        .map_err(|err| UpdaterError::Internal(err.to_string()))??;
 
-        if !matches {
-            let _ = tokio::fs::remove_file(&part_path).await;
-            return Err(UpdaterError::Network(
-                "downloaded update failed SHA-256 integrity verification".into(),
-            ));
-        }
+    if !matches {
+        let _ = tokio::fs::remove_file(&part_path).await;
+        return Err(UpdaterError::Network(
+            "downloaded update failed SHA-256 integrity verification".into(),
+        ));
     }
 
-    if tokio::fs::try_exists(&final_path).await.unwrap_or(false) {
-        let _ = tokio::fs::remove_file(&final_path).await;
+    if let Err(err) = tokio::fs::rename(&part_path, &final_path).await {
+        let _ = tokio::fs::remove_file(&part_path).await;
+        return Err(err.into());
     }
-    tokio::fs::rename(&part_path, &final_path).await?;
     on_progress(100);
 
     Ok(final_path)
@@ -390,13 +396,21 @@ mod tests {
         }
 
         // Corrupt SHA-256 should clean up .part and return an error.
-        let mut bad_info = info;
+        let mut bad_info = info.clone();
         bad_info.sha256 = Some("f".repeat(64));
         let err = download_update(&bad_info, &dl_dir, |_| {})
             .await
             .expect_err("bad sha must fail");
         assert!(matches!(err, UpdaterError::Network(_)));
         assert!(!dl_dir.join("Sourcetify-Setup.exe.part").exists());
+
+        // Missing SHA-256 must be rejected before launching an unverified binary.
+        let mut no_sha_info = info;
+        no_sha_info.sha256 = None;
+        let err = download_update(&no_sha_info, &dl_dir, |_| {})
+            .await
+            .expect_err("missing sha must fail");
+        assert!(matches!(err, UpdaterError::Config(_)));
 
         let _ = std::fs::remove_dir_all(&temp_dir);
     }

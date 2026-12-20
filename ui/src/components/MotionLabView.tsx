@@ -31,6 +31,7 @@ export interface MotionLabViewProps {
   onToggleFpsHud: (enabled: boolean) => void;
   onApplyPatch?: () => void;
   isPatching?: boolean;
+  canPatch?: boolean;
   hasPendingChanges?: boolean;
 }
 
@@ -88,6 +89,7 @@ export function MotionLabView({
   onToggleFpsHud,
   onApplyPatch,
   isPatching = false,
+  canPatch = true,
   hasPendingChanges = false,
 }: MotionLabViewProps) {
   const [stiffness, setStiffness] = useState<number>(520);
@@ -212,9 +214,9 @@ export function MotionLabView({
             <motion.button
               type="button"
               onClick={onApplyPatch}
-              disabled={isPatching}
-              whileHover={reducedMotion ? undefined : { scale: 1.02 }}
-              whileTap={reducedMotion ? undefined : { scale: 0.98 }}
+              disabled={isPatching || !canPatch}
+              whileHover={reducedMotion || !canPatch ? undefined : { scale: 1.02 }}
+              whileTap={reducedMotion || !canPatch ? undefined : { scale: 0.98 }}
               transition={SPRING_SNAPPY}
               className="inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
               style={{

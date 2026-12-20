@@ -3,21 +3,28 @@ import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import {
   applyPatch,
   checkForUpdates,
+  deleteProfile,
   deleteUserExtension,
   detectSpotify,
   downloadUpdate,
+  exportConfigJson,
   getSystemState,
+  importConfigJson,
   importUserExtension,
   installUpdate,
   launchSpotify,
+  listenAutoRepatched,
   listenUpdateProgress,
+  listProfiles,
   openExternalUrl,
   openUserExtensionsFolder,
   restoreStock,
   saveConfig,
+  saveProfile,
   saveUserExtension,
   setCustomSpotifyPath,
   type PatcherConfig,
+  type SavedProfile,
   type SaveUserExtensionInput,
   type StudioTab,
   type SystemState,
@@ -25,6 +32,7 @@ import {
   type ToastLevel,
   type UpdateInfo,
   type UpdateStatus,
+  type UserExtensionInfo,
 } from "./lib/tauri";
 import { PAGE_VARIANTS, SPRING_INSTANT } from "./motion/springs";
 import { type ThemeId } from "./themes/presets";
@@ -42,21 +50,40 @@ const RECOMMENDED_ANTI_LAG_EXTENSIONS = [
   "anti-lag-canvas",
   "gpu-120hz-motion",
   "clean-bloat",
-  "power-shortcuts",
+  "compact-sidebar",
 ] as const;
 
-function patchFingerprint(cfg: PatcherConfig): string {
+type BusyAction = "idle" | "patching" | "restoring" | "detecting" | "path";
+
+function patchFingerprint(
+  cfg: PatcherConfig,
+  userExtensions: readonly UserExtensionInfo[] = [],
+): string {
+  const enabledUserSet = new Set(cfg.enabled_user_extensions);
+  const enabledUserPayloads = userExtensions
+    .filter((ext) => enabledUserSet.has(ext.id))
+    .map((ext) => ({
+      id: ext.id,
+      js_code: ext.js_code,
+      css_code: ext.css_code,
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+
   return JSON.stringify({
     theme_id: cfg.theme_id,
     enabled_extensions: [...cfg.enabled_extensions].sort(),
     enabled_user_extensions: [...cfg.enabled_user_extensions].sort(),
+    enabled_user_payloads: enabledUserPayloads,
     motion_profile: cfg.motion_profile,
+    reduced_motion: cfg.reduced_motion,
     custom_css: cfg.custom_css,
     player_bar_style: cfg.player_bar_style,
     button_style: cfg.button_style,
-    profile_banner_preset: cfg.profile_banner_preset,
-    profile_banner_url: cfg.profile_banner_url,
     pfp_frame_style: cfg.pfp_frame_style,
+    font_family: cfg.font_family,
+    tracklist_density: cfg.tracklist_density,
+    custom_theme: cfg.custom_theme,
+    audio_eq_bridge: cfg.audio_eq_bridge,
   });
 }
 
@@ -68,17 +95,21 @@ function errorMessage(err: unknown): string {
 
 export function App() {
   const [state, setState] = useState<SystemState | null>(null);
+  const [profiles, setProfiles] = useState<SavedProfile[]>([]);
   const [activeTab, setActiveTab] = useState<StudioTab>("dashboard");
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>({
     kind: "idle",
   });
-  const [isBusy, setIsBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState<BusyAction>("idle");
+  const isBusy = busyAction !== "idle";
   const [appliedFingerprint, setAppliedFingerprint] = useState<string | null>(
     null,
   );
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const nextToastIdRef = useRef(1);
+  const toastTimersRef = useRef<Map<number, number>>(new Map());
   const startupUpdateCheckedRef = useRef(false);
+  const autoRepatchAttemptedRef = useRef(false);
   const latestConfigRef = useRef<PatcherConfig | null>(null);
   const saveSeqRef = useRef(0);
 
@@ -86,15 +117,30 @@ export function App() {
     (level: ToastLevel, title: string, message: string) => {
       const id = nextToastIdRef.current++;
       setToasts((prev) => [...prev.slice(-3), { id, level, title, message }]);
-      window.setTimeout(() => {
+      const timerId = window.setTimeout(() => {
+        toastTimersRef.current.delete(id);
         setToasts((prev) => prev.filter((t) => t.id !== id));
       }, level === "error" || level === "warning" ? 6000 : 3800);
+      toastTimersRef.current.set(id, timerId);
     },
     [],
   );
 
   const dismissToast = useCallback((id: number) => {
+    const timerId = toastTimersRef.current.get(id);
+    if (timerId !== undefined) {
+      window.clearTimeout(timerId);
+      toastTimersRef.current.delete(id);
+    }
     setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  useEffect(() => {
+    const timers = toastTimersRef.current;
+    return () => {
+      timers.forEach((timerId) => window.clearTimeout(timerId));
+      timers.clear();
+    };
   }, []);
 
   // Load initial system state from Tauri IPC (or browser preview fallback)
@@ -106,20 +152,59 @@ export function App() {
         latestConfigRef.current = loaded.config;
         setState(loaded);
         if (loaded.detection.patch_status === "Patched") {
-          setAppliedFingerprint(patchFingerprint(loaded.config));
+          setAppliedFingerprint(
+            patchFingerprint(loaded.config, loaded.user_extensions),
+          );
         }
       })
       .catch((err) => {
         if (!active) return;
         pushToast("error", "Startup failed", errorMessage(err));
       });
+    void listProfiles()
+      .then((loaded) => {
+        if (active) setProfiles(loaded);
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
   }, [pushToast]);
 
+  // Listen to background tray auto-repatch events
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    void listenAutoRepatched((payload) => {
+      setState((prev) =>
+        prev
+          ? {
+              ...prev,
+              detection: payload.detection,
+              backup: payload.backup_manifest,
+            }
+          : prev,
+      );
+      pushToast(
+        "info",
+        "Spotify re-patched automatically",
+        payload.spotify_restarted
+          ? "Background watcher restored your patch and restarted Spotify."
+          : "Background watcher restored your patch after an update.",
+      );
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [pushToast]);
+
   // Listen to streaming updater progress events
   useEffect(() => {
+    let cancelled = false;
     let unlisten: (() => void) | undefined;
     void listenUpdateProgress((payload) => {
       setUpdateStatus((prev) => {
@@ -135,9 +220,14 @@ export function App() {
         return prev;
       });
     }).then((fn) => {
-      unlisten = fn;
+      if (cancelled) {
+        fn();
+      } else {
+        unlisten = fn;
+      }
     });
     return () => {
+      cancelled = true;
       unlisten?.();
     };
   }, []);
@@ -167,19 +257,90 @@ export function App() {
   // Sync Studio theme & reduced-motion attributes on <html>
   useEffect(() => {
     if (!state) return;
+    const root = document.documentElement;
     const studioTheme = state.config.sync_studio_theme
       ? state.config.theme_id
       : "noir-emerald";
-    document.documentElement.setAttribute("data-theme", studioTheme);
-    document.documentElement.setAttribute(
-      "data-reduced-motion",
-      String(state.config.reduced_motion),
-    );
+    root.setAttribute("data-theme", studioTheme);
+    root.setAttribute("data-reduced-motion", String(state.config.reduced_motion));
+
+    const customVars = [
+      "--canvas",
+      "--panel",
+      "--surface",
+      "--raised",
+      "--fg",
+      "--muted",
+      "--accent",
+      "--accent-soft",
+    ];
+    if (studioTheme === "custom" && state.config.custom_theme) {
+      const ct = state.config.custom_theme;
+      root.style.setProperty("--canvas", ct.canvas);
+      root.style.setProperty("--panel", ct.sidebar);
+      root.style.setProperty("--surface", ct.surface);
+      root.style.setProperty("--raised", ct.raised);
+      root.style.setProperty("--fg", ct.text);
+      root.style.setProperty("--muted", ct.subtext);
+      root.style.setProperty("--accent", ct.accent);
+      root.style.setProperty("--accent-soft", `${ct.accent}24`);
+    } else {
+      for (const prop of customVars) {
+        root.style.removeProperty(prop);
+      }
+    }
   }, [
     state?.config.theme_id,
+    state?.config.custom_theme,
     state?.config.sync_studio_theme,
     state?.config.reduced_motion,
   ]);
+
+  // Automatic re-patch after Spotify updates when `auto_repatch` is enabled
+  useEffect(() => {
+    if (!state || autoRepatchAttemptedRef.current || isBusy) return;
+    if (
+      !state.config.auto_repatch ||
+      state.detection.status !== "FoundOfficial" ||
+      state.detection.patch_status !== "NeedsRepatch"
+    ) {
+      return;
+    }
+    autoRepatchAttemptedRef.current = true;
+    const targetConfig = latestConfigRef.current ?? state.config;
+    setBusyAction("patching");
+    void applyPatch(targetConfig)
+      .then((result) => {
+        setState((prev) =>
+          prev
+            ? {
+                ...prev,
+                detection: result.detection,
+                backup: result.backup_manifest,
+              }
+            : prev,
+        );
+        setAppliedFingerprint(
+          patchFingerprint(targetConfig, state.user_extensions),
+        );
+        pushToast(
+          "info",
+          "Spotify auto-repatched",
+          result.spotify_restarted
+            ? "Detected a Spotify update, re-applied your theme, and restarted Spotify."
+            : "Detected a Spotify update and re-applied your theme automatically.",
+        );
+        result.warnings?.forEach((w) =>
+          pushToast("warning", "Patch warning", w),
+        );
+      })
+      .catch((err) => {
+        pushToast("error", "Auto-repatch failed", errorMessage(err));
+      })
+      .finally(() => {
+        setBusyAction("idle");
+      });
+  }, [state, isBusy, pushToast]);
 
   const hasPendingChanges = useMemo(() => {
     if (!state) return false;
@@ -187,28 +348,23 @@ export function App() {
       return false;
     }
     if (!appliedFingerprint) return false;
-    return patchFingerprint(state.config) !== appliedFingerprint;
+    return (
+      patchFingerprint(state.config, state.user_extensions) !==
+      appliedFingerprint
+    );
   }, [state, appliedFingerprint]);
 
   const persistConfig = useCallback(
     async (updater: (prev: PatcherConfig) => PatcherConfig) => {
-      let nextConfig: PatcherConfig | null = latestConfigRef.current
-        ? updater(latestConfigRef.current)
-        : null;
+      const base = latestConfigRef.current;
+      if (!base) return;
+      const updated = updater(base);
+      latestConfigRef.current = updated;
+      setState((prev) => (prev ? { ...prev, config: updated } : prev));
 
-      setState((prev) => {
-        if (!prev) return prev;
-        const updated = updater(prev.config);
-        nextConfig = updated;
-        latestConfigRef.current = updated;
-        return { ...prev, config: updated };
-      });
-
-      if (!nextConfig) return;
-      latestConfigRef.current = nextConfig;
       const seq = ++saveSeqRef.current;
       try {
-        const saved = await saveConfig(nextConfig);
+        const saved = await saveConfig(updated);
         if (seq === saveSeqRef.current) {
           latestConfigRef.current = saved;
           setState((prev) => (prev ? { ...prev, config: saved } : prev));
@@ -222,9 +378,18 @@ export function App() {
 
   const handleApplyPatch = useCallback(async () => {
     if (!state || isBusy) return;
-    setIsBusy(true);
+    if (state.detection.status !== "FoundOfficial") {
+      pushToast(
+        "warning",
+        "Spotify not ready",
+        "Install official Spotify Desktop or configure a valid custom path first.",
+      );
+      return;
+    }
+    const targetConfig = latestConfigRef.current ?? state.config;
+    setBusyAction("patching");
     try {
-      const result = await applyPatch(state.config);
+      const result = await applyPatch(targetConfig);
       setState((prev) =>
         prev
           ? {
@@ -234,7 +399,9 @@ export function App() {
             }
           : prev,
       );
-      setAppliedFingerprint(patchFingerprint(state.config));
+      setAppliedFingerprint(
+        patchFingerprint(targetConfig, state.user_extensions),
+      );
       pushToast(
         "success",
         result.spotify_restarted
@@ -246,16 +413,19 @@ export function App() {
             ? "Theme, Anti-Lag tweaks, and Developer Mode applied."
             : "Theme & 120Hz tweaks applied.",
       );
+      result.warnings?.forEach((w) =>
+        pushToast("warning", "Patch warning", w),
+      );
     } catch (err) {
       pushToast("error", "Patch failed", errorMessage(err));
     } finally {
-      setIsBusy(false);
+      setBusyAction("idle");
     }
   }, [state, isBusy, pushToast]);
 
   const handleRestoreStock = useCallback(async () => {
     if (isBusy) return;
-    setIsBusy(true);
+    setBusyAction("restoring");
     try {
       const next = await restoreStock();
       latestConfigRef.current = next.config;
@@ -269,13 +439,13 @@ export function App() {
     } catch (err) {
       pushToast("error", "Restore failed", errorMessage(err));
     } finally {
-      setIsBusy(false);
+      setBusyAction("idle");
     }
   }, [isBusy, pushToast]);
 
   const handleRefreshDetection = useCallback(async () => {
     if (!state || isBusy) return;
-    setIsBusy(true);
+    setBusyAction("detecting");
     try {
       const detection = await detectSpotify(state.config.custom_spotify_path);
       setState((prev) => (prev ? { ...prev, detection } : prev));
@@ -289,14 +459,14 @@ export function App() {
     } catch (err) {
       pushToast("error", "Detection failed", errorMessage(err));
     } finally {
-      setIsBusy(false);
+      setBusyAction("idle");
     }
   }, [state, isBusy, pushToast]);
 
   const handleSetCustomPath = useCallback(
     async (path: string | null) => {
       if (isBusy) return;
-      setIsBusy(true);
+      setBusyAction("path");
       try {
         const next = await setCustomSpotifyPath(path);
         latestConfigRef.current = next.config;
@@ -309,7 +479,7 @@ export function App() {
       } catch (err) {
         pushToast("error", "Invalid path", errorMessage(err));
       } finally {
-        setIsBusy(false);
+        setBusyAction("idle");
       }
     },
     [isBusy, pushToast],
@@ -326,19 +496,28 @@ export function App() {
 
   const handleApplyAntiLagPreset = useCallback(async () => {
     if (!state || isBusy) return;
+    if (state.detection.status !== "FoundOfficial") {
+      pushToast(
+        "warning",
+        "Spotify not ready",
+        "Install official Spotify Desktop or configure a valid custom path first.",
+      );
+      return;
+    }
+    const baseConfig = latestConfigRef.current ?? state.config;
     const nextConfig: PatcherConfig = {
-      ...state.config,
+      ...baseConfig,
       motion_profile: "snappy-120hz",
       enabled_extensions: Array.from(
         new Set([
-          ...state.config.enabled_extensions,
+          ...baseConfig.enabled_extensions,
           ...RECOMMENDED_ANTI_LAG_EXTENSIONS,
         ]),
       ),
     };
     latestConfigRef.current = nextConfig;
     setState((prev) => (prev ? { ...prev, config: nextConfig } : prev));
-    setIsBusy(true);
+    setBusyAction("patching");
     try {
       await saveConfig(nextConfig);
       const result = await applyPatch(nextConfig);
@@ -351,7 +530,9 @@ export function App() {
             }
           : prev,
       );
-      setAppliedFingerprint(patchFingerprint(nextConfig));
+      setAppliedFingerprint(
+        patchFingerprint(nextConfig, state.user_extensions),
+      );
       pushToast(
         "success",
         result.spotify_restarted
@@ -361,10 +542,13 @@ export function App() {
           ? "Disabled backdrop blurs, enabled 120Hz GPU motion, and restarted Spotify."
           : "Disabled Spotify backdrop blurs, enabled 120Hz GPU motion, and cleaned upsells.",
       );
+      result.warnings?.forEach((w) =>
+        pushToast("warning", "Patch warning", w),
+      );
     } catch (err) {
       pushToast("error", "Preset apply failed", errorMessage(err));
     } finally {
-      setIsBusy(false);
+      setBusyAction("idle");
     }
   }, [state, isBusy, pushToast]);
 
@@ -503,7 +687,98 @@ export function App() {
     }
   }, [pushToast]);
 
+  const handleSaveProfile = useCallback(
+    async (name: string) => {
+      const cfg = latestConfigRef.current;
+      if (!cfg) return;
+      try {
+        await saveProfile(name, cfg);
+        const next = await listProfiles();
+        setProfiles(next);
+        pushToast("success", "Profile saved", `Saved "${name}".`);
+      } catch (err) {
+        pushToast("error", "Could not save profile", errorMessage(err));
+      }
+    },
+    [pushToast],
+  );
+
+  const handleApplyProfile = useCallback(
+    (profile: SavedProfile) => {
+      void persistConfig(() => ({ ...profile.config }));
+      pushToast("info", "Profile loaded", `Loaded "${profile.name}".`);
+    },
+    [persistConfig, pushToast],
+  );
+
+  const handleDeleteProfile = useCallback(
+    async (id: string) => {
+      try {
+        await deleteProfile(id);
+        const next = await listProfiles();
+        setProfiles(next);
+        pushToast("info", "Profile deleted", "Removed saved profile.");
+      } catch (err) {
+        pushToast("error", "Could not delete profile", errorMessage(err));
+      }
+    },
+    [pushToast],
+  );
+
+  const handleExportConfig = useCallback(async () => {
+    const cfg = latestConfigRef.current;
+    if (!cfg) return;
+    try {
+      const json = await exportConfigJson(cfg);
+      const blob = new Blob([json], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "sourcetify-config.json";
+      a.click();
+      URL.revokeObjectURL(url);
+      pushToast("success", "Config exported", "Downloaded sourcetify-config.json.");
+    } catch (err) {
+      pushToast("error", "Export failed", errorMessage(err));
+    }
+  }, [pushToast]);
+
+  const handleImportConfig = useCallback(
+    async (json: string) => {
+      try {
+        const imported = await importConfigJson(json);
+        latestConfigRef.current = imported;
+        setState((prev) => (prev ? { ...prev, config: imported } : prev));
+        pushToast("success", "Config imported", "Applied imported JSON configuration.");
+      } catch (err) {
+        pushToast("error", "Import failed", errorMessage(err));
+      }
+    },
+    [pushToast],
+  );
+
   const reducedMotion = state?.config.reduced_motion ?? false;
+  const canPatch = state?.detection.status === "FoundOfficial";
+
+  const handleToggleExtensionPack = useCallback(
+    (ids: readonly string[], enable: boolean) => {
+      void persistConfig((cfg) => {
+        const nextSet = new Set(cfg.enabled_extensions);
+        for (const id of ids) {
+          if (enable) {
+            nextSet.add(id);
+          } else {
+            nextSet.delete(id);
+          }
+        }
+        return {
+          ...cfg,
+          enabled_extensions: Array.from(nextSet),
+        };
+      });
+    },
+    [persistConfig],
+  );
 
   return (
     <MotionConfig reducedMotion={reducedMotion ? "always" : "user"}>
@@ -552,6 +827,7 @@ export function App() {
                     <DashboardView
                       state={state}
                       isBusy={isBusy}
+                      busyAction={busyAction}
                       hasPendingChanges={hasPendingChanges}
                       onApplyPatch={() => void handleApplyPatch()}
                       onRestoreStock={() => void handleRestoreStock()}
@@ -569,23 +845,33 @@ export function App() {
                   {activeTab === "themes" && (
                     <ThemesView
                       selectedTheme={state.config.theme_id}
+                      customTheme={state.config.custom_theme}
                       syncStudioTheme={state.config.sync_studio_theme}
                       customCss={state.config.custom_css}
                       enabledExtensions={state.config.enabled_extensions}
                       playerBarStyle={state.config.player_bar_style}
                       buttonStyle={state.config.button_style}
-                      profileBannerPreset={state.config.profile_banner_preset}
-                      profileBannerUrl={state.config.profile_banner_url}
                       pfpFrameStyle={state.config.pfp_frame_style}
+                      fontFamily={state.config.font_family}
+                      tracklistDensity={state.config.tracklist_density}
                       reducedMotion={reducedMotion}
                       isPatching={isBusy}
+                      canPatch={canPatch}
                       hasPendingChanges={hasPendingChanges}
-                      onSelectTheme={(themeId: ThemeId) =>
+                      onSelectTheme={(themeId: ThemeId | "custom") =>
                         void persistConfig((cfg) => ({
                           ...cfg,
                           theme_id: themeId,
                         }))
                       }
+                      onUpdateCustomTheme={(custom_theme) =>
+                        void persistConfig((cfg) => ({
+                          ...cfg,
+                          custom_theme,
+                        }))
+                      }
+                      onExportConfig={() => void handleExportConfig()}
+                      onImportConfig={(json) => void handleImportConfig(json)}
                       onToggleSyncStudioTheme={(enabled) =>
                         void persistConfig((cfg) => ({
                           ...cfg,
@@ -606,11 +892,16 @@ export function App() {
                     <CustomizerView
                       config={state.config}
                       catalog={state.catalog}
+                      profiles={profiles}
                       isPatching={isBusy}
+                      canPatch={canPatch}
                       hasPendingChanges={hasPendingChanges}
                       onUpdateConfig={(patch) =>
                         void persistConfig((cfg) => ({ ...cfg, ...patch }))
                       }
+                      onSaveProfile={(name) => void handleSaveProfile(name)}
+                      onApplyProfile={handleApplyProfile}
+                      onDeleteProfile={(id) => void handleDeleteProfile(id)}
                       onApplyPatch={() => void handleApplyPatch()}
                     />
                   )}
@@ -623,8 +914,10 @@ export function App() {
                       enabledUserExtensions={
                         state.config.enabled_user_extensions
                       }
+                      pluginDiagnostics={state.plugin_diagnostics}
                       reducedMotion={reducedMotion}
                       isPatching={isBusy}
+                      canPatch={canPatch}
                       hasPendingChanges={hasPendingChanges}
                       onToggleExtension={(id) =>
                         void persistConfig((cfg) => {
@@ -637,6 +930,7 @@ export function App() {
                           };
                         })
                       }
+                      onToggleExtensionPack={handleToggleExtensionPack}
                       onToggleUserExtension={(id) =>
                         void persistConfig((cfg) => {
                           const exists =
@@ -653,6 +947,9 @@ export function App() {
                       }
                       onSaveUserExtension={handleSaveUserExtension}
                       onImportUserExtension={handleImportUserExtension}
+                      onImportError={(msg) =>
+                        pushToast("error", "Import failed", msg)
+                      }
                       onDeleteUserExtension={handleDeleteUserExtension}
                       onOpenUserExtensionsFolder={() =>
                         void handleOpenUserExtensionsFolder()
@@ -683,6 +980,7 @@ export function App() {
                       }
                       onApplyPatch={() => void handleApplyPatch()}
                       isPatching={isBusy}
+                      canPatch={canPatch}
                       hasPendingChanges={hasPendingChanges}
                     />
                   )}

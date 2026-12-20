@@ -107,11 +107,12 @@ fn classify_patch_status(
         return PatchStatus::Patched;
     }
 
-    if let (Some(current), Some(manifest)) = (xpui_sha256, backup_manifest) {
-        // A backup exists from an earlier version (or prior patch), and Spotify replaced xpui.spa with a new stock build.
-        if manifest.patched_xpui_sha256.is_some() || manifest.stock_xpui_sha256 != current {
-            return PatchStatus::NeedsRepatch;
-        }
+    if let Some(_current) = xpui_sha256
+        && let Some(manifest) = backup_manifest
+        && manifest.patched_xpui_sha256.is_some()
+    {
+        // A prior patch was recorded, and Spotify replaced xpui.spa with a stock build.
+        return PatchStatus::NeedsRepatch;
     }
 
     PatchStatus::Stock
@@ -163,6 +164,17 @@ pub fn detect_spotify_with_candidates(
                 store_package_path: None,
             };
         }
+        return SpotifyDetection {
+            status: SpotifyInstallStatus::NotFound,
+            install_dir: None,
+            prefs_path: None,
+            xpui_spa_path: None,
+            spotify_exe_path: None,
+            version: None,
+            xpui_sha256: None,
+            patch_status: PatchStatus::Stock,
+            store_package_path: None,
+        };
     }
 
     // 2. Scan standard official desktop candidate directories.
@@ -222,6 +234,45 @@ pub fn detect_spotify_with_candidates(
 }
 
 #[cfg(windows)]
+fn split_reg_string_value(rest: &str) -> Option<String> {
+    rest.split_once("REG_EXPAND_SZ")
+        .or_else(|| rest.split_once("REG_SZ"))
+        .map(|(_, val)| expand_windows_env_vars(val.trim()))
+}
+
+#[cfg(windows)]
+fn expand_windows_env_vars(input: &str) -> String {
+    let mut out = input.to_string();
+    for var in [
+        "APPDATA",
+        "LOCALAPPDATA",
+        "USERPROFILE",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+    ] {
+        let token = format!("%{var}%");
+        if out
+            .to_ascii_lowercase()
+            .contains(&token.to_ascii_lowercase())
+            && let Ok(val) = std::env::var(var)
+        {
+            let lower_out = out.to_ascii_lowercase();
+            let lower_tok = token.to_ascii_lowercase();
+            let mut replaced = String::with_capacity(out.len());
+            let mut cursor = 0;
+            while let Some(pos) = lower_out[cursor..].find(&lower_tok) {
+                replaced.push_str(&out[cursor..cursor + pos]);
+                replaced.push_str(&val);
+                cursor += pos + token.len();
+            }
+            replaced.push_str(&out[cursor..]);
+            out = replaced;
+        }
+    }
+    out
+}
+
+#[cfg(windows)]
 fn query_windows_registry_spotify() -> (Option<PathBuf>, Option<String>) {
     use std::os::windows::process::CommandExt;
     use std::process::Command;
@@ -252,19 +303,19 @@ fn query_windows_registry_spotify() -> (Option<PathBuf>, Option<String>) {
         for line in stdout.lines() {
             let trimmed = line.trim();
             if let Some(rest) = trimmed.strip_prefix("InstallLocation")
-                && let Some((_, val)) = rest.split_once("REG_SZ")
+                && let Some(val) = split_reg_string_value(rest)
             {
-                install_loc = Some(PathBuf::from(val.trim()));
+                install_loc = Some(PathBuf::from(val));
             } else if let Some(rest) = trimmed.strip_prefix("DisplayIcon")
-                && let Some((_, val)) = rest.split_once("REG_SZ")
+                && let Some(val) = split_reg_string_value(rest)
             {
                 let clean = val.trim().trim_matches('"');
                 let exe_path = clean.split(',').next().unwrap_or(clean).trim();
                 display_icon = Some(PathBuf::from(exe_path));
             } else if let Some(rest) = trimmed.strip_prefix("DisplayVersion")
-                && let Some((_, val)) = rest.split_once("REG_SZ")
+                && let Some(val) = split_reg_string_value(rest)
             {
-                display_version = Some(val.trim().to_string());
+                display_version = Some(val);
             }
         }
 

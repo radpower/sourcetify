@@ -7,6 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::fs_util::{replace_file_atomic, unique_tmp_path};
 use crate::spa::is_spa_patched;
 use crate::{PatcherError, Result};
 
@@ -63,14 +64,14 @@ pub fn read_backup_manifest(backup_dir: &Path) -> Option<BackupManifest> {
 
 fn write_manifest(backup_dir: &Path, manifest: &BackupManifest) -> Result<()> {
     let manifest_path = backup_dir.join(MANIFEST_FILENAME);
-    let tmp_path = backup_dir.join("manifest.json.tmp");
+    let tmp_path = unique_tmp_path(&manifest_path, "manifest");
     let json = serde_json::to_string_pretty(manifest)
         .map_err(|err| PatcherError::BackupError(err.to_string()))?;
-    std::fs::write(&tmp_path, json.as_bytes())?;
-    if manifest_path.exists() {
-        let _ = std::fs::remove_file(&manifest_path);
+    if let Err(err) = std::fs::write(&tmp_path, json.as_bytes()) {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(err.into());
     }
-    std::fs::rename(&tmp_path, &manifest_path)?;
+    replace_file_atomic(&tmp_path, &manifest_path)?;
     Ok(())
 }
 
@@ -78,9 +79,18 @@ fn copy_atomic_verified(src: &Path, dst: &Path, expected_sha256: &str) -> Result
     if let Some(parent) = dst.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let tmp = dst.with_extension("tmp");
-    std::fs::copy(src, &tmp)?;
-    let actual_sha = compute_file_sha256(&tmp)?;
+    let tmp = unique_tmp_path(dst, "copy");
+    if let Err(err) = std::fs::copy(src, &tmp) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err.into());
+    }
+    let actual_sha = match compute_file_sha256(&tmp) {
+        Ok(sha) => sha,
+        Err(err) => {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(err);
+        }
+    };
     if !actual_sha.eq_ignore_ascii_case(expected_sha256) {
         let _ = std::fs::remove_file(&tmp);
         return Err(PatcherError::BackupError(format!(
@@ -89,10 +99,7 @@ fn copy_atomic_verified(src: &Path, dst: &Path, expected_sha256: &str) -> Result
             dst.display()
         )));
     }
-    if dst.exists() {
-        let _ = std::fs::remove_file(dst);
-    }
-    std::fs::rename(&tmp, dst)?;
+    replace_file_atomic(&tmp, dst)?;
     Ok(())
 }
 
@@ -151,10 +158,9 @@ pub fn ensure_stock_backup(
     copy_atomic_verified(xpui_spa_path, &spa_backup_path, &current_sha)?;
 
     let mut has_prefs_backup = prefs_backup_path.is_file();
-    if let Some(prefs) = prefs_path
+    if !has_prefs_backup
+        && let Some(prefs) = prefs_path
         && prefs.is_file()
-        && (!has_prefs_backup
-            || read_backup_manifest(backup_dir).is_none_or(|m| m.stock_xpui_sha256 != current_sha))
     {
         let prefs_sha = compute_file_sha256(prefs)?;
         copy_atomic_verified(prefs, &prefs_backup_path, &prefs_sha)?;

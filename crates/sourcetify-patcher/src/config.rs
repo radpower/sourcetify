@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::fs_util::{replace_file_atomic, unique_tmp_path};
 use crate::{PatcherError, Result};
 
 /// Default theme ID matching Superino Studio's Noir Emerald palette.
@@ -16,11 +17,58 @@ pub const DEFAULT_PLAYER_BAR_STYLE: &str = "neon-pulse";
 /// Default button & control style ID.
 pub const DEFAULT_BUTTON_STYLE: &str = "squircle-sharp";
 
-/// Default profile banner preset ID.
-pub const DEFAULT_PROFILE_BANNER_PRESET: &str = "emerald-aurora";
-
 /// Default PFP avatar frame style ID.
 pub const DEFAULT_PFP_FRAME_STYLE: &str = "emerald-ring";
+
+/// Default UI font family ID.
+pub const DEFAULT_FONT_FAMILY: &str = "stock";
+
+/// Default tracklist density ID.
+pub const DEFAULT_TRACKLIST_DENSITY: &str = "default";
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_font_family() -> String {
+    String::from(DEFAULT_FONT_FAMILY)
+}
+
+fn default_tracklist_density() -> String {
+    String::from(DEFAULT_TRACKLIST_DENSITY)
+}
+
+/// User-authored custom Spotify theme palette stored inside `PatcherConfig`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CustomThemePalette {
+    pub name: String,
+    pub canvas: String,
+    pub sidebar: String,
+    pub surface: String,
+    pub raised: String,
+    pub text: String,
+    pub subtext: String,
+    pub accent: String,
+    pub border: String,
+    pub is_light: bool,
+}
+
+impl Default for CustomThemePalette {
+    fn default() -> Self {
+        Self {
+            name: String::from("Custom Studio"),
+            canvas: String::from("#050507"),
+            sidebar: String::from("#0a0a0f"),
+            surface: String::from("#101018"),
+            raised: String::from("#191926"),
+            text: String::from("#f4f4f6"),
+            subtext: String::from("#a1a1aa"),
+            accent: String::from("#7fe3c4"),
+            border: String::from("rgba(255, 255, 255, 0.08)"),
+            is_light: false,
+        }
+    }
+}
 
 /// Returns the default enabled Anti-Lag & Clean UI extensions.
 #[must_use]
@@ -49,10 +97,18 @@ pub struct PatcherConfig {
     pub reduced_motion: bool,
     pub player_bar_style: String,
     pub button_style: String,
-    pub profile_banner_preset: String,
-    pub profile_banner_url: Option<String>,
     pub pfp_frame_style: String,
     pub enabled_user_extensions: Vec<String>,
+    #[serde(default = "default_font_family")]
+    pub font_family: String,
+    #[serde(default = "default_tracklist_density")]
+    pub tracklist_density: String,
+    #[serde(default)]
+    pub custom_theme: Option<CustomThemePalette>,
+    #[serde(default = "default_true")]
+    pub minimize_to_tray: bool,
+    #[serde(default = "default_true")]
+    pub audio_eq_bridge: bool,
 }
 
 impl Default for PatcherConfig {
@@ -70,10 +126,13 @@ impl Default for PatcherConfig {
             reduced_motion: false,
             player_bar_style: String::from(DEFAULT_PLAYER_BAR_STYLE),
             button_style: String::from(DEFAULT_BUTTON_STYLE),
-            profile_banner_preset: String::from(DEFAULT_PROFILE_BANNER_PRESET),
-            profile_banner_url: None,
             pfp_frame_style: String::from(DEFAULT_PFP_FRAME_STYLE),
             enabled_user_extensions: Vec::new(),
+            font_family: default_font_family(),
+            tracklist_density: default_tracklist_density(),
+            custom_theme: None,
+            minimize_to_tray: true,
+            audio_eq_bridge: true,
         }
     }
 }
@@ -120,12 +179,12 @@ pub fn save_config(path: &Path, config: &PatcherConfig) -> Result<()> {
     }
     let json = serde_json::to_string_pretty(config)
         .map_err(|err| PatcherError::ConfigError(format!("failed to serialize config: {err}")))?;
-    let tmp_path = path.with_extension("json.tmp");
-    std::fs::write(&tmp_path, json.as_bytes())?;
-    if path.exists() {
-        let _ = std::fs::remove_file(path);
+    let tmp_path = unique_tmp_path(path, "config");
+    if let Err(err) = std::fs::write(&tmp_path, json.as_bytes()) {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(err.into());
     }
-    std::fs::rename(&tmp_path, path)?;
+    replace_file_atomic(&tmp_path, path)?;
     Ok(())
 }
 

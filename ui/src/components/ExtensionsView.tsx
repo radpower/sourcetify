@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
+  AlertTriangle,
   Clock,
   Code2,
   Copy,
@@ -13,6 +14,7 @@ import {
   Keyboard,
   Maximize2,
   Mic2,
+  Palette,
   PanelLeftClose,
   Pencil,
   Plus,
@@ -22,10 +24,11 @@ import {
   Terminal,
   Trash2,
   Upload,
+  Volume2,
   X,
   Zap,
 } from "lucide-react";
-import type { ExtensionMeta } from "../lib/tauri";
+import type { ExtensionMeta, PluginDiagnostic } from "../lib/tauri";
 import {
   BENTO_ITEM,
   BENTO_STAGGER,
@@ -44,16 +47,20 @@ export interface ExtensionsViewProps {
   enabledExtensions: readonly string[];
   userExtensions?: readonly UserExtensionInfo[];
   enabledUserExtensions?: readonly string[];
+  pluginDiagnostics?: Readonly<Record<string, PluginDiagnostic[]>>;
   reducedMotion: boolean;
   isPatching: boolean;
+  canPatch?: boolean;
   hasPendingChanges: boolean;
   onToggleExtension: (id: string) => void;
+  onToggleExtensionPack?: (ids: readonly string[], enable: boolean) => void;
   onToggleUserExtension?: (id: string) => void;
   onSaveUserExtension?: (input: SaveUserExtensionInput) => void | Promise<void>;
   onImportUserExtension?: (
     fileName: string,
     bytes: number[],
   ) => void | Promise<void>;
+  onImportError?: (message: string) => void;
   onDeleteUserExtension?: (id: string) => void | Promise<void>;
   onOpenUserExtensionsFolder?: () => void | Promise<void>;
   onApplyPatch: () => void;
@@ -118,6 +125,14 @@ function extensionIcon(id: string) {
       return Square;
     case "immersive-fullscreen":
       return Maximize2;
+    case "dynamic-cover-accent":
+      return Palette;
+    case "ambient-now-playing":
+      return Sparkles;
+    case "volume-percent-scroll":
+      return Volume2;
+    case "sleep-timer":
+      return Clock;
     default:
       return Zap;
   }
@@ -143,18 +158,25 @@ function impactBadgeColors(impact: string): { color: string; bg: string } {
   };
 }
 
+const MAX_PLUGIN_JS_BYTES = 512 * 1024;
+const MAX_PLUGIN_ZIP_BYTES = 2 * 1024 * 1024;
+
 export function ExtensionsView({
   extensions,
   enabledExtensions,
   userExtensions = [],
   enabledUserExtensions = [],
+  pluginDiagnostics = {},
   reducedMotion,
   isPatching,
+  canPatch = true,
   hasPendingChanges,
   onToggleExtension,
+  onToggleExtensionPack,
   onToggleUserExtension,
   onSaveUserExtension,
   onImportUserExtension,
+  onImportError,
   onDeleteUserExtension,
   onOpenUserExtensionsFolder,
   onApplyPatch,
@@ -209,6 +231,10 @@ export function ExtensionsView({
   );
 
   const handleTogglePack = (ids: readonly string[], allEnabled: boolean) => {
+    if (onToggleExtensionPack) {
+      onToggleExtensionPack(ids, !allEnabled);
+      return;
+    }
     for (const id of ids) {
       const isEnabled = enabledExtensions.includes(id);
       if (allEnabled && isEnabled) {
@@ -223,9 +249,30 @@ export function ExtensionsView({
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file || !onImportUserExtension) return;
-    const buffer = await file.arrayBuffer();
-    const bytes = Array.from(new Uint8Array(buffer));
-    await onImportUserExtension(file.name, bytes);
+    const lower = file.name.toLowerCase();
+    const maxBytes = lower.endsWith(".zip")
+      ? MAX_PLUGIN_ZIP_BYTES
+      : MAX_PLUGIN_JS_BYTES;
+    if (!lower.endsWith(".js") && !lower.endsWith(".zip")) {
+      onImportError?.("Only .js and .zip extension files are supported.");
+      return;
+    }
+    if (file.size > maxBytes) {
+      const limitLabel = lower.endsWith(".zip") ? "2 MiB" : "512 KiB";
+      onImportError?.(
+        `"${file.name}" exceeds the maximum allowed size (${limitLabel}).`,
+      );
+      return;
+    }
+    try {
+      const buffer = await file.arrayBuffer();
+      const bytes = Array.from(new Uint8Array(buffer));
+      await onImportUserExtension(file.name, bytes);
+    } catch (err) {
+      onImportError?.(
+        err instanceof Error ? err.message : "Failed to read extension file.",
+      );
+    }
   };
 
   const handleSaveModal = async (input: SaveUserExtensionInput) => {
@@ -508,6 +555,7 @@ export function ExtensionsView({
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {filteredUserExts.map((ext) => {
                 const enabled = enabledUserExtensions.includes(ext.id);
+                const diags = pluginDiagnostics[ext.id] ?? [];
                 return (
                   <motion.article
                     key={ext.id}
@@ -574,6 +622,20 @@ export function ExtensionsView({
                             >
                               @{ext.author}
                             </span>
+                            {diags.length > 0 && (
+                              <span
+                                className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[10px]"
+                                style={{
+                                  color: "var(--warn)",
+                                  backgroundColor: "rgba(245, 158, 11, 0.14)",
+                                  border: "1px solid rgba(245, 158, 11, 0.32)",
+                                }}
+                                title={diags.map((d) => d.message).join("\n")}
+                              >
+                                <AlertTriangle className="h-3 w-3" />
+                                {diags.length} guard {diags.length === 1 ? "warning" : "warnings"}
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -847,9 +909,9 @@ export function ExtensionsView({
 
             <motion.button
               type="button"
-              whileTap={reducedMotion ? undefined : { scale: 0.98 }}
+              whileTap={reducedMotion || !canPatch ? undefined : { scale: 0.98 }}
               transition={springTransition}
-              disabled={isPatching}
+              disabled={isPatching || !canPatch}
               onClick={onApplyPatch}
               className="inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
               style={{

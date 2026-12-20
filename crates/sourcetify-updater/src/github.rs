@@ -112,30 +112,43 @@ pub fn select_windows_asset(assets: &[GitHubAsset]) -> Option<&GitHubAsset> {
         })
 }
 
+pub(crate) fn is_allowed_update_url(url: &Url) -> bool {
+    if url.scheme() == "https" {
+        return url.host_str().is_some_and(|h| !h.is_empty());
+    }
+    #[cfg(test)]
+    if url.scheme() == "http" {
+        return matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "::1"));
+    }
+    false
+}
+
 /// Extracts a 64-character lowercase SHA-256 hex digest for `asset_name` from a
 /// `SHA256SUMS.txt` file or release notes text.
 #[must_use]
 pub fn parse_sha256_for_asset(text: &str, asset_name: &str) -> Option<String> {
     let target_name = asset_name.trim().to_ascii_lowercase();
-    for line in text.lines() {
-        let trimmed = line.trim();
+    for line in text.trim_start_matches('\u{feff}').lines() {
+        let trimmed = line.trim_start_matches('\u{feff}').trim();
         if trimmed.is_empty() {
             continue;
         }
         // Standard `sha256sum` / `Get-FileHash` format: "<64-hex>  <filename>"
-        let tokens: Vec<&str> = trimmed.split_whitespace().collect();
-        if tokens.len() >= 2
-            && let Some(hex) = tokens.first().filter(|t| is_sha256_hex(t))
-        {
-            let file_token = tokens.last().copied().unwrap_or("").trim_start_matches('*');
-            let base = file_token
-                .rsplit(['/', '\\'])
-                .next()
-                .unwrap_or(file_token)
-                .to_ascii_lowercase();
-            if base == target_name {
-                return Some(hex.to_ascii_lowercase());
-            }
+        let Some(ws_pos) = trimmed.find(char::is_whitespace) else {
+            continue;
+        };
+        let hex = &trimmed[..ws_pos];
+        if !is_sha256_hex(hex) {
+            continue;
+        }
+        let file_token = trimmed[ws_pos..].trim().trim_start_matches('*');
+        let base = file_token
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or(file_token)
+            .to_ascii_lowercase();
+        if base == target_name {
+            return Some(hex.to_ascii_lowercase());
         }
     }
     None
@@ -168,9 +181,9 @@ pub fn evaluate_release(current_version: &str, release: &GitHubRelease) -> Resul
 
     let download_url = Url::parse(&asset.browser_download_url)
         .map_err(|err| UpdaterError::Serialization(format!("invalid release asset URL: {err}")))?;
-    if !matches!(download_url.scheme(), "http" | "https") {
+    if !is_allowed_update_url(&download_url) {
         return Err(UpdaterError::Config(format!(
-            "unsupported update download URL scheme '{}'",
+            "unsupported update download URL scheme '{}'; HTTPS is required",
             download_url.scheme()
         )));
     }
@@ -267,7 +280,7 @@ pub async fn check_latest_release_with_base(
             .iter()
             .find(|a| a.name.eq_ignore_ascii_case("SHA256SUMS.txt"))
         && let Ok(parsed_sums_url) = Url::parse(&sums_asset.browser_download_url)
-        && matches!(parsed_sums_url.scheme(), "http" | "https")
+        && is_allowed_update_url(&parsed_sums_url)
         && let Ok(sums_resp) = client
             .get(parsed_sums_url)
             .header(USER_AGENT, &user_agent)
@@ -377,14 +390,34 @@ mod tests {
     fn parses_sha256sums_lines() {
         let digest = "a".repeat(64);
         let sums = format!(
-            "{}  dist/sourcetify-app.exe\n{}  *Sourcetify-Setup.exe\n",
+            "\u{feff}{}  dist/sourcetify-app.exe\n{}  *Sourcetify-Setup.exe\n{}  My App Setup.exe\n",
             "b".repeat(64),
-            digest
+            digest,
+            "c".repeat(64),
+        );
+        assert_eq!(
+            parse_sha256_for_asset(&sums, "sourcetify-app.exe"),
+            Some("b".repeat(64))
         );
         assert_eq!(
             parse_sha256_for_asset(&sums, "Sourcetify-Setup.exe"),
             Some(digest)
         );
+        assert_eq!(
+            parse_sha256_for_asset(&sums, "My App Setup.exe"),
+            Some("c".repeat(64))
+        );
         assert_eq!(parse_sha256_for_asset(&sums, "missing.exe"), None);
+    }
+
+    #[test]
+    fn rejects_non_https_non_loopback_update_urls() {
+        let insecure = Url::parse("http://example.com/Sourcetify-Setup.exe").expect("url");
+        assert!(!is_allowed_update_url(&insecure));
+        let secure = Url::parse(
+            "https://github.com/radpower/sourcetify/releases/download/v1.0.0/Sourcetify-Setup.exe",
+        )
+        .expect("url");
+        assert!(is_allowed_update_url(&secure));
     }
 }

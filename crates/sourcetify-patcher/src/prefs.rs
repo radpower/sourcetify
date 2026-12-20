@@ -3,6 +3,7 @@ use std::io::Write as _;
 use std::path::Path;
 
 use crate::Result;
+use crate::fs_util::{replace_file_atomic, unique_tmp_path};
 
 const DEV_MODE_KEY: &str = "app.enable-developer-mode";
 
@@ -74,20 +75,21 @@ pub fn set_developer_mode(prefs_path: &Path, enabled: bool) -> Result<bool> {
     if let Some(parent) = prefs_path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let tmp_path = prefs_path.with_extension("prefs.tmp");
-    {
+    let tmp_path = unique_tmp_path(prefs_path, "prefs");
+    let write_res = (|| -> std::io::Result<()> {
         let mut f: File = OpenOptions::new()
             .write(true)
-            .create(true)
-            .truncate(true)
+            .create_new(true)
             .open(&tmp_path)?;
         f.write_all(updated.as_bytes())?;
         f.sync_all()?;
+        Ok(())
+    })();
+    if let Err(err) = write_res {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(err.into());
     }
-    if prefs_path.exists() {
-        let _ = std::fs::remove_file(prefs_path);
-    }
-    std::fs::rename(&tmp_path, prefs_path)?;
+    replace_file_atomic(&tmp_path, prefs_path)?;
     Ok(true)
 }
 

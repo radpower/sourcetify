@@ -13,11 +13,13 @@ import {
   ShieldCheck,
   Sliders,
 } from "lucide-react";
-import type {
-  PatcherConfig,
-  SystemState,
-  UpdateInfo,
-  UpdateStatus,
+import {
+  getAudioBridgeStatus,
+  type AudioBridgeStatus,
+  type PatcherConfig,
+  type SystemState,
+  type UpdateInfo,
+  type UpdateStatus,
 } from "../lib/tauri";
 import { BENTO_ITEM, BENTO_STAGGER, SPRING_SNAPPY } from "../motion/springs";
 
@@ -137,14 +139,33 @@ export function SettingsUpdatesView({
   const reducedMotion = config.reduced_motion;
 
   const [pathDraft, setPathDraft] = useState(config.custom_spotify_path ?? "");
+  const [eqStatus, setEqStatus] = useState<AudioBridgeStatus | null>(null);
 
   useEffect(() => {
     setPathDraft(config.custom_spotify_path ?? "");
   }, [config.custom_spotify_path]);
 
+  useEffect(() => {
+    let active = true;
+    const poll = () => {
+      void getAudioBridgeStatus()
+        .then((st) => {
+          if (active) setEqStatus(st);
+        })
+        .catch(() => {});
+    };
+    poll();
+    const timer = window.setInterval(poll, 3000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [config.audio_eq_bridge]);
+
   const repoUrl = `https://github.com/${github_repo}`;
   const releasesUrl = `${repoUrl}/releases`;
   const canRestore =
+    detection.status === "FoundOfficial" &&
     !isPatching &&
     (backup !== null || detection.patch_status !== "Stock");
 
@@ -714,6 +735,36 @@ export function SettingsUpdatesView({
             reducedMotion={reducedMotion}
             onToggle={() =>
               onUpdateConfig({ reduced_motion: !config.reduced_motion })
+            }
+          />
+
+          <SwitchRow
+            label="Minimize to System Tray"
+            description="Keep Sourcetify running silently in the Windows tray so auto-repatch and live audio EQ stay active."
+            checked={config.minimize_to_tray}
+            reducedMotion={reducedMotion}
+            onToggle={() =>
+              onUpdateConfig({ minimize_to_tray: !config.minimize_to_tray })
+            }
+          />
+
+          <SwitchRow
+            label="Live Audio EQ Bridge (WASAPI)"
+            description={
+              eqStatus
+                ? !config.audio_eq_bridge
+                  ? "Disabled — Spectrum EQ uses play/pause fallback motion."
+                  : eqStatus.capturing
+                    ? `Capturing system audio on 127.0.0.1:${eqStatus.port} (${eqStatus.connected_clients} client).`
+                    : eqStatus.running
+                      ? `Listening on 127.0.0.1:${eqStatus.port} — activates only when Spotify connects.`
+                      : "Starting loopback server…"
+                : "Streams 5-band real audio levels from Windows WASAPI loopback to Spotify's Spectrum EQ."
+            }
+            checked={config.audio_eq_bridge}
+            reducedMotion={reducedMotion}
+            onToggle={() =>
+              onUpdateConfig({ audio_eq_bridge: !config.audio_eq_bridge })
             }
           />
 

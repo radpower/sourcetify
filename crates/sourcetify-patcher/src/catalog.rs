@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::config::PatcherConfig;
+use crate::config::{CustomThemePalette, PatcherConfig};
 use crate::user_ext::UserExtensionInfo;
 
 /// Theme catalog metadata shared with UI and IPC.
@@ -31,7 +31,7 @@ pub struct MotionProfileMeta {
     pub description: &'static str,
 }
 
-/// Visual element preset metadata for play bar styles, buttons, profile banners, and PFP frames.
+/// Visual element preset metadata for play bar styles, buttons, PFP frames, fonts, and densities.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct ElementStyleMeta {
     pub id: &'static str,
@@ -60,28 +60,28 @@ pub const ALL_THEMES: [ThemeMeta; 14] = [
         name: "Midnight Violet",
         description: "Deep indigo-slate surfaces with electric violet & mint highlights",
         is_light: false,
-        swatches: ["#090914", "#121226", "#a78bfa"],
+        swatches: ["#05040b", "#1a1630", "#b79cff"],
     },
     ThemeMeta {
         id: "nord-frost",
         name: "Nord Frost",
         description: "Arctic slate-blue palette with crisp frost cyan accents",
         is_light: false,
-        swatches: ["#181c24", "#232934", "#88c0d0"],
+        swatches: ["#070b10", "#1b2634", "#7cd8e6"],
     },
     ThemeMeta {
         id: "sunset-ember",
         name: "Sunset Ember",
         description: "Warm charcoal canvas with glowing amber & coral accents",
         is_light: false,
-        swatches: ["#120e0c", "#1d1613", "#f59e0b"],
+        swatches: ["#0a0605", "#241913", "#f4a46c"],
     },
     ThemeMeta {
         id: "daylight-crisp",
         name: "Daylight Crisp",
         description: "Clean high-contrast light mode with deep emerald accents",
         is_light: true,
-        swatches: ["#f5f6f8", "#ffffff", "#0d9468"],
+        swatches: ["#f3f5f7", "#e3e7ec", "#0b8a5f"],
     },
     ThemeMeta {
         id: "spotify-classic",
@@ -141,7 +141,7 @@ pub const ALL_THEMES: [ThemeMeta; 14] = [
     },
 ];
 
-pub const ALL_EXTENSIONS: [ExtensionMeta; 14] = [
+pub const ALL_EXTENSIONS: [ExtensionMeta; 18] = [
     ExtensionMeta {
         id: "anti-lag-canvas",
         name: "Anti-Lag Canvas Engine",
@@ -179,9 +179,9 @@ pub const ALL_EXTENSIONS: [ExtensionMeta; 14] = [
     },
     ExtensionMeta {
         id: "lyrics-focus",
-        name: "Lyrics Focus Stage",
+        name: "Lyrics Focus & Copy",
         category: "Visual 120Hz",
-        description: "Centers active lyrics with smooth scale/opacity transitions and dims inactive lines cleanly.",
+        description: "Centers active lyrics with smooth scale/opacity transitions and adds a one-click Copy Lyrics action.",
         impact_badge: "Low Overhead",
     },
     ExtensionMeta {
@@ -200,16 +200,16 @@ pub const ALL_EXTENSIONS: [ExtensionMeta; 14] = [
     },
     ExtensionMeta {
         id: "mini-eq-visualizer",
-        name: "Now-Playing Spectrum Pill",
+        name: "Reactive Spectrum EQ",
         category: "Player & FX",
-        description: "Injects a live 4-bar 120Hz equalizer spectrum pill beside the active track metadata.",
+        description: "5-bar live spectrum pill synced to Windows WASAPI audio loopback (with smooth play/pause fallback).",
         impact_badge: "Low Overhead",
     },
     ExtensionMeta {
         id: "sleek-progress-tooltip",
-        name: "Precision Seek & Time Pill",
+        name: "Precision Seek Rail",
         category: "Player & FX",
-        description: "Enlarges the seek rail on hover with a crisp monospace scrub handle and glow.",
+        description: "Enlarges the seek rail on hover with a crisp scrub handle and restrained accent glow.",
         impact_badge: "Zero Overhead",
     },
     ExtensionMeta {
@@ -240,6 +240,34 @@ pub const ALL_EXTENSIONS: [ExtensionMeta; 14] = [
         description: "Press F11 in Spotify to focus the center stage and hide distracting chrome.",
         impact_badge: "Low Overhead",
     },
+    ExtensionMeta {
+        id: "dynamic-cover-accent",
+        name: "Dynamic Album-Art Accent",
+        category: "Player & FX",
+        description: "Extracts the dominant vibrant color from the current cover art and updates accent controls smoothly.",
+        impact_badge: "Low Overhead",
+    },
+    ExtensionMeta {
+        id: "ambient-now-playing",
+        name: "Ambient Now-Playing Panel",
+        category: "Visual 120Hz",
+        description: "Projects a soft blurred backdrop of the current cover strictly inside the right Now Playing panel.",
+        impact_badge: "Low Overhead",
+    },
+    ExtensionMeta {
+        id: "volume-percent-scroll",
+        name: "Volume % & Fine Scroll",
+        category: "Power Tools",
+        description: "Displays a crisp tabular percentage beside the volume slider with smooth wheel control on hover.",
+        impact_badge: "Zero Overhead",
+    },
+    ExtensionMeta {
+        id: "sleep-timer",
+        name: "Player Sleep Timer",
+        category: "Power Tools",
+        description: "Adds a clean sleep timer button in the player bar (15/30/45/60m or end of current track).",
+        impact_badge: "Zero Overhead",
+    },
 ];
 
 pub const ALL_MOTION_PROFILES: [MotionProfileMeta; 3] = [
@@ -260,82 +288,58 @@ pub const ALL_MOTION_PROFILES: [MotionProfileMeta; 3] = [
     },
 ];
 
-pub const ALL_PLAYER_BAR_STYLES: [ElementStyleMeta; 12] = [
+pub const ALL_PLAYER_BAR_STYLES: [ElementStyleMeta; 8] = [
     ElementStyleMeta {
         id: "stock",
         name: "Stock Clean",
-        description: "Clean theme-matched player bar without extra keyframe motion",
+        description: "Theme-matched player deck with zero extra keyframe motion",
         badge: "Minimal",
     },
     ElementStyleMeta {
         id: "neon-pulse",
-        name: "Neon Pulse",
-        description: "Subtle breathing accent glow along the playback progress rail and active bar",
+        name: "Ambient Glow",
+        description: "Restrained breathing accent glow strictly along the played portion of the seekbar",
         badge: "Default",
     },
     ElementStyleMeta {
         id: "spectrum-eq",
-        name: "Spectrum EQ",
-        description: "Animated equalizer bars and high-contrast frequency accent strip",
-        badge: "Animated",
+        name: "Audio Spectrum",
+        description: "Live 5-bar music-reactive spectrum pill driven by Windows WASAPI loopback",
+        badge: "Reactive",
     },
     ElementStyleMeta {
         id: "aurora-sweep",
-        name: "Aurora Sweep",
-        description: "Flowing multi-stop gradient sweep drifting smoothly across the player bar",
-        badge: "120Hz FX",
+        name: "Aurora Silk",
+        description: "Ultra-subtle low-opacity gradient wash drifting slowly across the player deck",
+        badge: "Ambient",
     },
     ElementStyleMeta {
         id: "vinyl-spin",
-        name: "Vinyl Spin",
-        description: "Circular turntable cover art with continuous 120Hz rotation and center spindle",
-        badge: "Retro FX",
+        name: "Turntable Vinyl",
+        description: "Circular album cover with smooth rotation that pauses cleanly on track pause",
+        badge: "Motion",
     },
     ElementStyleMeta {
         id: "glass-pill",
-        name: "Floating Glass Pill",
-        description: "Detached rounded capsule bar floating cleanly above the bottom edge",
-        badge: "Floating",
+        name: "Floating Dock",
+        description: "Elevated rounded inner player deck with hairline border (Grid-safe, zero clipping)",
+        badge: "Studio",
     },
     ElementStyleMeta {
         id: "lightsaber-jedi",
-        name: "Lightsaber Jedi",
-        description: "Glowing emerald-kyber plasma seek blade with metallic hilt handle",
-        badge: "Star Wars",
+        name: "Kyber Emerald",
+        description: "Crisp emerald-white plasma seekbar blade scoped strictly to played progress",
+        badge: "Blade",
     },
     ElementStyleMeta {
         id: "lightsaber-sith",
-        name: "Lightsaber Sith",
-        description: "Crackling crimson-kyber Sith blade seek rail with obsidian hilt grip",
-        badge: "Star Wars",
-    },
-    ElementStyleMeta {
-        id: "hyperspace-jump",
-        name: "Hyperspace Jump",
-        description: "Starfield streak acceleration across the bottom player deck",
-        badge: "Star Wars",
-    },
-    ElementStyleMeta {
-        id: "cyberpunk-glitch",
-        name: "Cyberpunk Glitch",
-        description: "Night City neon cyan/magenta scanline pulse and cyber seek rail",
-        badge: "Cyberpunk",
-    },
-    ElementStyleMeta {
-        id: "synthwave-outrun",
-        name: "Synthwave Outrun",
-        description: "80s sunset magenta-to-cyan horizon gradient along the player bar",
-        badge: "Outrun",
-    },
-    ElementStyleMeta {
-        id: "arcade-8bit",
-        name: "Arcade 8-Bit",
-        description: "Crisp segmented pixel-step progress bar and chiptune border trim",
-        badge: "Retro",
+        name: "Kyber Crimson",
+        description: "Restrained crimson plasma seekbar blade scoped strictly to played progress",
+        badge: "Blade",
     },
 ];
 
-pub const ALL_BUTTON_STYLES: [ElementStyleMeta; 7] = [
+pub const ALL_BUTTON_STYLES: [ElementStyleMeta; 5] = [
     ElementStyleMeta {
         id: "stock",
         name: "Stock Spotify",
@@ -345,7 +349,7 @@ pub const ALL_BUTTON_STYLES: [ElementStyleMeta; 7] = [
     ElementStyleMeta {
         id: "pill-glow",
         name: "Pill Glow",
-        description: "Full-pill action buttons with vibrant accent bloom on hover",
+        description: "Full-pill action buttons with subtle accent bloom on hover",
         badge: "Glow",
     },
     ElementStyleMeta {
@@ -357,93 +361,18 @@ pub const ALL_BUTTON_STYLES: [ElementStyleMeta; 7] = [
     ElementStyleMeta {
         id: "outline-editorial",
         name: "Outline Editorial",
-        description: "Crisp 1px bordered monochrome buttons that invert cleanly on hover",
+        description: "Crisp 1px bordered buttons that invert cleanly on hover",
         badge: "Editorial",
     },
     ElementStyleMeta {
         id: "tactile-3d",
-        name: "Tactile 3D Press",
-        description: "Crisp bottom lip shadow with physical spring depress feedback",
+        name: "Tactile Press",
+        description: "Grounded bottom lip elevation with crisp spring depress feedback",
         badge: "Tactile",
     },
-    ElementStyleMeta {
-        id: "cyber-chamfer",
-        name: "Cyber Chamfer",
-        description: "45-degree chamfered futuristic polygon corners with neon rim",
-        badge: "Cyberpunk",
-    },
-    ElementStyleMeta {
-        id: "retro-arcade",
-        name: "Retro Arcade",
-        description: "Sharp 0px pixel-bevel buttons with hard drop-shadow click feedback",
-        badge: "Retro",
-    },
 ];
 
-pub const ALL_PROFILE_BANNERS: [ElementStyleMeta; 10] = [
-    ElementStyleMeta {
-        id: "none",
-        name: "None (Clean)",
-        description: "Use standard solid surface behind profile and library headers",
-        badge: "Minimal",
-    },
-    ElementStyleMeta {
-        id: "emerald-aurora",
-        name: "Emerald Aurora",
-        description: "Rich obsidian-to-emerald radial aurora sweep for profile & user headers",
-        badge: "Default",
-    },
-    ElementStyleMeta {
-        id: "cyber-grid",
-        name: "Cyber Grid",
-        description: "Precision architectural grid overlay with subtle mint horizon glow",
-        badge: "Grid",
-    },
-    ElementStyleMeta {
-        id: "midnight-cosmos",
-        name: "Midnight Cosmos",
-        description: "Deep indigo-violet nebula wash with crisp starlight contrast",
-        badge: "Cosmos",
-    },
-    ElementStyleMeta {
-        id: "sunset-horizon",
-        name: "Sunset Horizon",
-        description: "Warm amber-to-coral gradient glow across the upper profile stage",
-        badge: "Warm",
-    },
-    ElementStyleMeta {
-        id: "nordic-mist",
-        name: "Nordic Mist",
-        description: "Cool arctic slate and frost-cyan atmospheric header wash",
-        badge: "Frost",
-    },
-    ElementStyleMeta {
-        id: "star-wars-hyperspace",
-        name: "Star Wars Hyperspace",
-        description: "Deep space starlight streaks converging toward hyperspace core",
-        badge: "Star Wars",
-    },
-    ElementStyleMeta {
-        id: "tatooine-twin-suns",
-        name: "Tatooine Twin Suns",
-        description: "Twin amber-gold desert suns setting over warm dusk horizon dunes",
-        badge: "Star Wars",
-    },
-    ElementStyleMeta {
-        id: "cyberpunk-nightcity",
-        name: "Cyberpunk Night City",
-        description: "Neon yellow & electric cyan synth skyline gradient across profile",
-        badge: "Cyberpunk",
-    },
-    ElementStyleMeta {
-        id: "sakura-zen",
-        name: "Sakura Zen",
-        description: "Soft dusk plum sky with delicate rose-blossom glow",
-        badge: "Anime",
-    },
-];
-
-pub const ALL_PFP_FRAMES: [ElementStyleMeta; 10] = [
+pub const ALL_PFP_FRAMES: [ElementStyleMeta; 6] = [
     ElementStyleMeta {
         id: "none",
         name: "No Frame",
@@ -452,292 +381,448 @@ pub const ALL_PFP_FRAMES: [ElementStyleMeta; 10] = [
     },
     ElementStyleMeta {
         id: "emerald-ring",
-        name: "Emerald Ring",
-        description: "Crisp 2px #7fe3c4 accent ring with subtle soft outer glow",
+        name: "Accent Ring",
+        description: "Crisp 2px theme-matched ring rendered cleanly on the avatar wrapper",
         badge: "Default",
     },
     ElementStyleMeta {
         id: "neon-rotate",
-        name: "Neon Spin Ring",
-        description: "Conic gradient ring rotating smoothly at 120Hz around your PFP",
+        name: "Prism Orbit",
+        description: "Smooth @property conic-gradient ring orbiting the avatar wrapper at 120Hz",
         badge: "Animated",
     },
     ElementStyleMeta {
         id: "gold-crown",
-        name: "Gold Prestige",
-        description: "Warm metallic gold border and prestige shine around the avatar",
+        name: "Warm Gold",
+        description: "Refined brushed gold gradient rim framing the profile avatar",
         badge: "Prestige",
     },
     ElementStyleMeta {
         id: "holo-prism",
-        name: "Holo Prism",
-        description: "Iridescent cyan-violet-mint prism rim that shifts gently",
-        badge: "Holographic",
-    },
-    ElementStyleMeta {
-        id: "pixel-badge",
-        name: "Studio Squircle",
-        description: "Sharp 8px squircle avatar frame with high-contrast studio border",
-        badge: "Studio",
+        name: "Iridescent Halo",
+        description: "Subtle cyan-violet-mint iridescent ring rotating gently around the avatar",
+        badge: "Halo",
     },
     ElementStyleMeta {
         id: "saber-duel",
-        name: "Saber Duel",
-        description: "Dual Jedi blue & Sith crimson plasma aura framing the avatar",
-        badge: "Star Wars",
+        name: "Dual Kyber",
+        description: "Balanced emerald and crimson plasma ring orbiting the profile wrapper",
+        badge: "Blade",
+    },
+];
+
+pub const ALL_FONT_FAMILIES: [ElementStyleMeta; 6] = [
+    ElementStyleMeta {
+        id: "stock",
+        name: "Spotify Mix (Stock)",
+        description: "Keep Spotify's native typography unchanged",
+        badge: "Default",
     },
     ElementStyleMeta {
-        id: "beskar-steel",
-        name: "Beskar Steel",
-        description: "Brushed Mandalorian silver-titanium bevel with crisp inner rim",
-        badge: "Mandalorian",
+        id: "inter",
+        name: "Inter",
+        description: "Clean geometric sans-serif tuned for dark-mode UI legibility",
+        badge: "UI Sans",
     },
     ElementStyleMeta {
-        id: "cyber-hud",
-        name: "Cyber HUD",
-        description: "Rotating cybernetic targeting reticle in neon yellow & cyan",
-        badge: "Cyberpunk",
+        id: "geist",
+        name: "Geist",
+        description: "Precision modern studio typeface with crisp numeric alignment",
+        badge: "Studio",
     },
     ElementStyleMeta {
-        id: "sakura-halo",
-        name: "Sakura Halo",
-        description: "Soft blossom-pink petal glow orbiting your profile avatar",
-        badge: "Anime",
+        id: "space-grotesk",
+        name: "Space Grotesk",
+        description: "Expressive architectural grotesk with strong playlist headlines",
+        badge: "Display",
+    },
+    ElementStyleMeta {
+        id: "jetbrains-mono",
+        name: "JetBrains Mono",
+        description: "Sharp developer monospace font with tabular timestamps",
+        badge: "Mono",
+    },
+    ElementStyleMeta {
+        id: "system-ui",
+        name: "System Native",
+        description: "Native Windows Segoe UI Variable stack with zero extra font overhead",
+        badge: "Native",
+    },
+];
+
+pub const ALL_DENSITIES: [ElementStyleMeta; 3] = [
+    ElementStyleMeta {
+        id: "compact",
+        name: "Compact (40px)",
+        description: "High-density track rows ideal for large playlists and ultrawide screens",
+        badge: "Dense",
+    },
+    ElementStyleMeta {
+        id: "default",
+        name: "Default (56px)",
+        description: "Spotify's balanced native tracklist row spacing",
+        badge: "Stock",
+    },
+    ElementStyleMeta {
+        id: "comfortable",
+        name: "Comfortable (64px)",
+        description: "Generous vertical breathing room and larger visual rhythm",
+        badge: "Airy",
     },
 ];
 
 struct ThemeVars {
-    canvas: &'static str,
-    sidebar: &'static str,
-    surface: &'static str,
-    raised: &'static str,
-    text: &'static str,
-    subtext: &'static str,
-    accent: &'static str,
-    accent_hover: &'static str,
-    on_accent: &'static str,
-    border: &'static str,
+    canvas: String,
+    sidebar: String,
+    surface: String,
+    raised: String,
+    text: String,
+    subtext: String,
+    accent: String,
+    accent_hover: String,
+    on_accent: String,
+    border: String,
     color_scheme: &'static str,
 }
 
-fn theme_vars(theme_id: &str) -> ThemeVars {
-    match theme_id {
-        "amoled-pitch" => ThemeVars {
-            canvas: "#000000",
-            sidebar: "#000000",
-            surface: "#080808",
-            raised: "#141414",
-            text: "#ffffff",
-            subtext: "#a3a3a3",
-            accent: "#1ed760",
-            accent_hover: "#3be477",
-            on_accent: "#050505",
-            border: "rgba(255, 255, 255, 0.08)",
-            color_scheme: "dark",
-        },
-        "midnight-violet" => ThemeVars {
-            canvas: "#090914",
-            sidebar: "#0d0d1c",
-            surface: "#121226",
-            raised: "#1c1c38",
-            text: "#f3f2ff",
-            subtext: "#a5a3c9",
-            accent: "#a78bfa",
-            accent_hover: "#c4b5fd",
-            on_accent: "#090914",
-            border: "rgba(167, 139, 250, 0.14)",
-            color_scheme: "dark",
-        },
-        "nord-frost" => ThemeVars {
-            canvas: "#181c24",
-            sidebar: "#1d222b",
-            surface: "#232934",
-            raised: "#2e3644",
-            text: "#eceff4",
-            subtext: "#a8b5c8",
-            accent: "#88c0d0",
-            accent_hover: "#9fd1df",
-            on_accent: "#181c24",
-            border: "rgba(136, 192, 208, 0.14)",
-            color_scheme: "dark",
-        },
-        "sunset-ember" => ThemeVars {
-            canvas: "#120e0c",
-            sidebar: "#17110f",
-            surface: "#1d1613",
-            raised: "#2a201b",
-            text: "#faf5f0",
-            subtext: "#b8a79c",
-            accent: "#f59e0b",
-            accent_hover: "#fbbf24",
-            on_accent: "#120e0c",
-            border: "rgba(245, 158, 11, 0.14)",
-            color_scheme: "dark",
-        },
-        "daylight-crisp" => ThemeVars {
-            canvas: "#f5f6f8",
-            sidebar: "#ebedf0",
-            surface: "#ffffff",
-            raised: "#e4e7ec",
-            text: "#111827",
-            subtext: "#4b5563",
-            accent: "#0d9468",
-            accent_hover: "#0f7653",
-            on_accent: "#ffffff",
-            border: "rgba(17, 24, 39, 0.10)",
-            color_scheme: "light",
-        },
-        "spotify-classic" => ThemeVars {
-            canvas: "#121212",
-            sidebar: "#000000",
-            surface: "#181818",
-            raised: "#282828",
-            text: "#ffffff",
-            subtext: "#b3b3b3",
-            accent: "#1db954",
-            accent_hover: "#1ed760",
-            on_accent: "#050505",
-            border: "rgba(255, 255, 255, 0.08)",
-            color_scheme: "dark",
-        },
-        "catppuccin-mocha" => ThemeVars {
-            canvas: "#1e1e2e",
-            sidebar: "#181825",
-            surface: "#24273a",
-            raised: "#313244",
-            text: "#cdd6f4",
-            subtext: "#a6adc8",
-            accent: "#cba6f7",
-            accent_hover: "#d9b8ff",
-            on_accent: "#11111b",
-            border: "rgba(203, 166, 247, 0.16)",
-            color_scheme: "dark",
-        },
-        "dracula-night" => ThemeVars {
-            canvas: "#282a36",
-            sidebar: "#21222c",
-            surface: "#2d303e",
-            raised: "#44475a",
-            text: "#f8f8f2",
-            subtext: "#b6bed8",
-            accent: "#bd93f9",
-            accent_hover: "#cfaeff",
-            on_accent: "#191a21",
-            border: "rgba(189, 147, 249, 0.16)",
-            color_scheme: "dark",
-        },
-        "tokyo-night" => ThemeVars {
-            canvas: "#1a1b26",
-            sidebar: "#16161e",
-            surface: "#222436",
-            raised: "#2f334d",
-            text: "#c0caf5",
-            subtext: "#9aa5ce",
-            accent: "#7aa2f7",
-            accent_hover: "#93b5ff",
-            on_accent: "#16161e",
-            border: "rgba(122, 162, 247, 0.16)",
-            color_scheme: "dark",
-        },
-        "rose-pine" => ThemeVars {
-            canvas: "#191724",
-            sidebar: "#1f1d2e",
-            surface: "#26233a",
-            raised: "#312d49",
-            text: "#e0def4",
-            subtext: "#908caa",
-            accent: "#ebbcba",
-            accent_hover: "#f4cecc",
-            on_accent: "#191724",
-            border: "rgba(235, 188, 186, 0.16)",
-            color_scheme: "dark",
-        },
-        "gruvbox-warm" => ThemeVars {
-            canvas: "#282828",
-            sidebar: "#1d2021",
-            surface: "#32302f",
-            raised: "#3c3836",
-            text: "#ebdbb2",
-            subtext: "#bdae93",
-            accent: "#fabd2f",
-            accent_hover: "#fcd056",
-            on_accent: "#1d2021",
-            border: "rgba(250, 189, 47, 0.16)",
-            color_scheme: "dark",
-        },
-        "cyberpunk-2077" => ThemeVars {
-            canvas: "#0b0c14",
-            sidebar: "#07080e",
-            surface: "#131424",
-            raised: "#1e2038",
-            text: "#f4f6ff",
-            subtext: "#9da4c8",
-            accent: "#fcee0a",
-            accent_hover: "#fff44f",
-            on_accent: "#07080e",
-            border: "rgba(252, 238, 10, 0.22)",
-            color_scheme: "dark",
-        },
-        "star-wars-sith" => ThemeVars {
-            canvas: "#090608",
-            sidebar: "#050304",
-            surface: "#14090d",
-            raised: "#220f16",
-            text: "#f7ecee",
-            subtext: "#b5969d",
-            accent: "#ff2a3c",
-            accent_hover: "#ff5564",
-            on_accent: "#ffffff",
-            border: "rgba(255, 42, 60, 0.22)",
-            color_scheme: "dark",
-        },
-        _ => ThemeVars {
-            canvas: "#000000",
-            sidebar: "#050505",
-            surface: "#0a0a0a",
-            raised: "#171717",
-            text: "#f4f4f4",
-            subtext: "#a3a3a3",
-            accent: "#7fe3c4",
-            accent_hover: "#9aeccf",
-            on_accent: "#050505",
-            border: "rgba(255, 255, 255, 0.08)",
-            color_scheme: "dark",
-        },
+fn parse_hex_rgb(raw: &str) -> Option<(u8, u8, u8)> {
+    let s = raw.trim().strip_prefix('#')?;
+    if s.len() == 3 && s.bytes().all(|b| b.is_ascii_hexdigit()) {
+        let mut chars = s.chars();
+        let r = u8::from_str_radix(&chars.next()?.to_string().repeat(2), 16).ok()?;
+        let g = u8::from_str_radix(&chars.next()?.to_string().repeat(2), 16).ok()?;
+        let b = u8::from_str_radix(&chars.next()?.to_string().repeat(2), 16).ok()?;
+        Some((r, g, b))
+    } else if s.len() == 6 && s.bytes().all(|b| b.is_ascii_hexdigit()) {
+        let r = u8::from_str_radix(&s[0..2], 16).ok()?;
+        let g = u8::from_str_radix(&s[2..4], 16).ok()?;
+        let b = u8::from_str_radix(&s[4..6], 16).ok()?;
+        Some((r, g, b))
+    } else {
+        None
     }
 }
 
-/// Validates and sanitizes an optional custom profile banner image URL.
-///
-/// Only `https://` URLs without quotes, parentheses, semicolons, braces, backslashes,
-/// angle brackets, or whitespace are accepted so injected CSS `url("...")` cannot break out.
-#[must_use]
-pub fn sanitize_banner_url(raw: Option<&str>) -> Option<String> {
-    let trimmed = raw?.trim();
-    if trimmed.is_empty() || !trimmed.starts_with("https://") {
-        return None;
+fn sanitize_hex_color(raw: &str, fallback: &str) -> String {
+    match parse_hex_rgb(raw) {
+        Some((r, g, b)) => format!("#{r:02x}{g:02x}{b:02x}"),
+        None => fallback.to_string(),
     }
-    let after_scheme = &trimmed["https://".len()..];
-    if after_scheme.is_empty() || after_scheme.starts_with('/') {
-        return None;
+}
+
+fn sanitize_border_value(raw: &str, fallback: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 64 {
+        return fallback.to_string();
     }
-    let forbidden = |c: char| {
-        c.is_whitespace()
-            || matches!(
-                c,
-                '"' | '\'' | '(' | ')' | ';' | '\\' | '<' | '>' | '{' | '}'
-            )
+    let ok = trimmed
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '#' | '(' | ')' | ',' | '.' | ' '));
+    if ok {
+        trimmed.to_string()
+    } else {
+        fallback.to_string()
+    }
+}
+
+fn srgb_channel_luminance(c: u8) -> f64 {
+    let v = f64::from(c) / 255.0;
+    if v <= 0.03928 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn relative_luminance(hex: &str) -> f64 {
+    let Some((r, g, b)) = parse_hex_rgb(hex) else {
+        return 0.5;
     };
-    if trimmed.chars().any(forbidden) {
-        return None;
+    0.2126 * srgb_channel_luminance(r)
+        + 0.7152 * srgb_channel_luminance(g)
+        + 0.0722 * srgb_channel_luminance(b)
+}
+
+fn compute_on_accent(accent_hex: &str) -> String {
+    if relative_luminance(accent_hex) > 0.42 {
+        String::from("#050505")
+    } else {
+        String::from("#ffffff")
     }
-    Some(trimmed.to_string())
+}
+
+fn compute_accent_hover(accent_hex: &str, is_light: bool) -> String {
+    let Some((r, g, b)) = parse_hex_rgb(accent_hex) else {
+        return accent_hex.to_string();
+    };
+    let shift = |c: u8| -> u8 {
+        if is_light {
+            (f64::from(c) * 0.90).round().clamp(0.0, 255.0) as u8
+        } else {
+            (f64::from(c) + (255.0 - f64::from(c)) * 0.16)
+                .round()
+                .clamp(0.0, 255.0) as u8
+        }
+    };
+    format!("#{:02x}{:02x}{:02x}", shift(r), shift(g), shift(b))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn theme_vars_static(
+    canvas: &str,
+    sidebar: &str,
+    surface: &str,
+    raised: &str,
+    text: &str,
+    subtext: &str,
+    accent: &str,
+    accent_hover: &str,
+    on_accent: &str,
+    border: &str,
+    color_scheme: &'static str,
+) -> ThemeVars {
+    ThemeVars {
+        canvas: canvas.to_string(),
+        sidebar: sidebar.to_string(),
+        surface: surface.to_string(),
+        raised: raised.to_string(),
+        text: text.to_string(),
+        subtext: subtext.to_string(),
+        accent: accent.to_string(),
+        accent_hover: accent_hover.to_string(),
+        on_accent: on_accent.to_string(),
+        border: border.to_string(),
+        color_scheme,
+    }
+}
+
+fn theme_vars(theme_id: &str, custom_theme: Option<&CustomThemePalette>) -> ThemeVars {
+    if theme_id == "custom"
+        && let Some(p) = custom_theme
+    {
+        let fallback_border = if p.is_light {
+            "rgba(15, 23, 32, 0.10)"
+        } else {
+            "rgba(255, 255, 255, 0.08)"
+        };
+        let accent = sanitize_hex_color(&p.accent, "#7fe3c4");
+        let on_accent = compute_on_accent(&accent);
+        let accent_hover = compute_accent_hover(&accent, p.is_light);
+        return ThemeVars {
+            canvas: sanitize_hex_color(&p.canvas, if p.is_light { "#f3f5f7" } else { "#050507" }),
+            sidebar: sanitize_hex_color(&p.sidebar, if p.is_light { "#eaedf0" } else { "#0a0a0f" }),
+            surface: sanitize_hex_color(&p.surface, if p.is_light { "#ffffff" } else { "#101018" }),
+            raised: sanitize_hex_color(&p.raised, if p.is_light { "#e3e7ec" } else { "#191926" }),
+            text: sanitize_hex_color(&p.text, if p.is_light { "#0e141b" } else { "#f4f4f6" }),
+            subtext: sanitize_hex_color(&p.subtext, if p.is_light { "#4b5563" } else { "#a1a1aa" }),
+            accent,
+            accent_hover,
+            on_accent,
+            border: sanitize_border_value(&p.border, fallback_border),
+            color_scheme: if p.is_light { "light" } else { "dark" },
+        };
+    }
+
+    match theme_id {
+        "amoled-pitch" => theme_vars_static(
+            "#000000",
+            "#000000",
+            "#080808",
+            "#141414",
+            "#ffffff",
+            "#a3a3a3",
+            "#1ed760",
+            "#3be477",
+            "#050505",
+            "rgba(255, 255, 255, 0.08)",
+            "dark",
+        ),
+        "midnight-violet" => theme_vars_static(
+            "#05040b",
+            "#0a0814",
+            "#100d1f",
+            "#1a1630",
+            "#f4f2ff",
+            "#aca6c9",
+            "#b79cff",
+            "#cab5fd",
+            "#0d0720",
+            "rgba(214, 204, 255, 0.08)",
+            "dark",
+        ),
+        "nord-frost" => theme_vars_static(
+            "#070b10",
+            "#0c121a",
+            "#121a24",
+            "#1b2634",
+            "#eef4fa",
+            "#9eb1c4",
+            "#7cd8e6",
+            "#9ae2ed",
+            "#04151a",
+            "rgba(216, 232, 248, 0.08)",
+            "dark",
+        ),
+        "sunset-ember" => theme_vars_static(
+            "#0a0605",
+            "#110b08",
+            "#18100c",
+            "#241913",
+            "#faf2ec",
+            "#bfa99b",
+            "#f4a46c",
+            "#f7b98d",
+            "#1d0c04",
+            "rgba(255, 224, 200, 0.08)",
+            "dark",
+        ),
+        "daylight-crisp" => theme_vars_static(
+            "#f3f5f7",
+            "#eaedf0",
+            "#ffffff",
+            "#e3e7ec",
+            "#0e141b",
+            "#4b5563",
+            "#0b8a5f",
+            "#0d9f6e",
+            "#ffffff",
+            "rgba(15, 23, 32, 0.09)",
+            "light",
+        ),
+        "spotify-classic" => theme_vars_static(
+            "#121212",
+            "#000000",
+            "#181818",
+            "#282828",
+            "#ffffff",
+            "#b3b3b3",
+            "#1db954",
+            "#1ed760",
+            "#050505",
+            "rgba(255, 255, 255, 0.08)",
+            "dark",
+        ),
+        "catppuccin-mocha" => theme_vars_static(
+            "#1e1e2e",
+            "#181825",
+            "#24273a",
+            "#313244",
+            "#cdd6f4",
+            "#a6adc8",
+            "#cba6f7",
+            "#d9b8ff",
+            "#11111b",
+            "rgba(203, 166, 247, 0.16)",
+            "dark",
+        ),
+        "dracula-night" => theme_vars_static(
+            "#282a36",
+            "#21222c",
+            "#2d303e",
+            "#44475a",
+            "#f8f8f2",
+            "#b6bed8",
+            "#bd93f9",
+            "#cfaeff",
+            "#191a21",
+            "rgba(189, 147, 249, 0.16)",
+            "dark",
+        ),
+        "tokyo-night" => theme_vars_static(
+            "#1a1b26",
+            "#16161e",
+            "#222436",
+            "#2f334d",
+            "#c0caf5",
+            "#9aa5ce",
+            "#7aa2f7",
+            "#93b5ff",
+            "#16161e",
+            "rgba(122, 162, 247, 0.16)",
+            "dark",
+        ),
+        "rose-pine" => theme_vars_static(
+            "#191724",
+            "#1f1d2e",
+            "#26233a",
+            "#312d49",
+            "#e0def4",
+            "#908caa",
+            "#ebbcba",
+            "#f4cecc",
+            "#191724",
+            "rgba(235, 188, 186, 0.16)",
+            "dark",
+        ),
+        "gruvbox-warm" => theme_vars_static(
+            "#282828",
+            "#1d2021",
+            "#32302f",
+            "#3c3836",
+            "#ebdbb2",
+            "#bdae93",
+            "#fabd2f",
+            "#fcd056",
+            "#1d2021",
+            "rgba(250, 189, 47, 0.16)",
+            "dark",
+        ),
+        "cyberpunk-2077" => theme_vars_static(
+            "#0b0c14",
+            "#07080e",
+            "#131424",
+            "#1e2038",
+            "#f4f6ff",
+            "#9da4c8",
+            "#fcee0a",
+            "#fff44f",
+            "#07080e",
+            "rgba(252, 238, 10, 0.22)",
+            "dark",
+        ),
+        "star-wars-sith" => theme_vars_static(
+            "#050204",
+            "#0a0407",
+            "#12070c",
+            "#1f0d15",
+            "#f9eef1",
+            "#c29da7",
+            "#ff2a3c",
+            "#ff4d5c",
+            "#0d0205",
+            "rgba(255, 42, 60, 0.22)",
+            "dark",
+        ),
+        _ => theme_vars_static(
+            "#000000",
+            "#050505",
+            "#0a0a0a",
+            "#171717",
+            "#f4f4f4",
+            "#a3a3a3",
+            "#7fe3c4",
+            "#9aeccf",
+            "#050505",
+            "rgba(255, 255, 255, 0.08)",
+            "dark",
+        ),
+    }
 }
 
 /// Generates `sourcetify/theme.css` Encore + `:root` palette variables injected into Spotify's `xpui.spa`.
 #[must_use]
 pub fn generate_theme_css(theme_id: &str, custom_css: &str) -> String {
-    let v = theme_vars(theme_id);
+    generate_theme_css_with_custom(theme_id, None, custom_css)
+}
+
+/// Variant of [`generate_theme_css`] supporting user-authored custom palettes (`theme_id == "custom"`).
+#[must_use]
+pub fn generate_theme_css_with_custom(
+    theme_id: &str,
+    custom_theme: Option<&CustomThemePalette>,
+    custom_css: &str,
+) -> String {
+    let v = theme_vars(theme_id, custom_theme);
     let mut css = format!(
         r#"/* Sourcetify Injected Theme: {theme_id} (Spotify 1.3.13 Encore-Safe) */
 :root,
@@ -826,19 +911,28 @@ footer[data-testid="now-playing-bar"],
   background-color: {surface} !important;
 }}
 
-button[data-testid="control-button-playpause"] > span,
-button[data-testid="play-button"] > span,
-.sourcetify-play-btn > span {{
-  background-color: {accent} !important;
-  color: {on_accent} !important;
+/* Protect Spotify v1.3.13 profile/playlist/entity header from broad [data-testid*="ad"] rules */
+[data-testid="entity-header"] {{
+  display: flex !important;
+  visibility: visible !important;
 }}
 
-button[data-testid="control-button-playpause"],
-button[data-testid="play-button"],
-.sourcetify-play-btn {{
+button[data-testid="control-button-playpause"] {{
   background-color: {accent} !important;
   color: {on_accent} !important;
   border-radius: 9999px !important;
+}}
+
+button[data-testid="control-button-playpause"] > span {{
+  background: transparent !important;
+  color: {on_accent} !important;
+}}
+
+button[data-testid="play-button"] > [class*="button-primary__focus"],
+button[data-testid="play-button"] > [class*="ButtonFocus"],
+[data-encore-id="buttonPrimary"] > [class*="button-primary__focus"],
+[data-encore-id="buttonPrimary"] > [class*="ButtonFocus"] {{
+  background: transparent !important;
 }}
 "#,
         scheme = v.color_scheme,
@@ -863,28 +957,22 @@ button[data-testid="play-button"],
     css
 }
 
-/// Generates v0.4.0 Visual Customizer CSS using default external banner URL handling.
+/// Generates curated Visual Customizer CSS: 8 player bar styles, 5 button styles,
+/// 6 wrapper-based PFP frames, typography & tracklist density, and all visual extensions.
 #[must_use]
 pub fn generate_customization_css(config: &PatcherConfig) -> String {
-    generate_customization_css_with_banner(config, None)
-}
-
-/// Generates v0.4.0 Visual Customizer CSS (`@keyframes` for all 12 play bars, 7 button styles,
-/// 10 profile banners + optional embedded `/sourcetify/custom-banner.<ext>` image, 10 PFP frames,
-/// and all visual extensions) targeting both `.sourcetify-*` classes and Spotify `data-testid`s.
-#[must_use]
-pub fn generate_customization_css_with_banner(
-    config: &PatcherConfig,
-    embedded_banner_path: Option<&str>,
-) -> String {
-    let v = theme_vars(&config.theme_id);
     let has = |id: &str| config.enabled_extensions.iter().any(|ext| ext == id);
 
     let mut css = String::from(
-        r#"/* Sourcetify Visual Customizer Studio (v0.4.0) */
+        r#"/* Sourcetify Visual Customizer Studio (Curated) */
+@property --sourcetify-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
 @keyframes sourcetify-neon-pulse {
-  0%, 100% { box-shadow: 0 0 8px color-mix(in srgb, var(--sourcetify-accent) 40%, transparent); }
-  50% { box-shadow: 0 0 18px color-mix(in srgb, var(--sourcetify-accent) 85%, transparent); }
+  0%, 100% { opacity: 0.78; }
+  50% { opacity: 1; }
 }
 @keyframes sourcetify-aurora-sweep {
   0% { background-position: 0% 50%; }
@@ -895,50 +983,50 @@ pub fn generate_customization_css_with_banner(
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }
-@keyframes sourcetify-eq-bar {
-  0%, 100% { transform: scaleY(0.28); }
-  50% { transform: scaleY(1); }
-}
-@keyframes sourcetify-ring-rotate {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-@keyframes sourcetify-holo-shift {
-  0%, 100% { filter: hue-rotate(0deg); }
-  50% { filter: hue-rotate(45deg); }
+@keyframes sourcetify-angle-spin {
+  from { --sourcetify-angle: 0deg; }
+  to { --sourcetify-angle: 360deg; }
 }
 @keyframes sourcetify-saber-hum {
-  0%, 100% { filter: drop-shadow(0 0 6px currentColor); opacity: 0.94; }
-  50% { filter: drop-shadow(0 0 14px currentColor); opacity: 1; }
-}
-@keyframes sourcetify-hyperspace {
-  0% { background-position: 0% 50%; }
-  100% { background-position: 200% 50%; }
-}
-@keyframes sourcetify-glitch {
-  0%, 92%, 100% { transform: translate3d(0, 0, 0); }
-  94% { transform: translate3d(1px, 0, 0); }
-  96% { transform: translate3d(-1px, 0, 0); }
+  0%, 100% { opacity: 0.80; }
+  50% { opacity: 1; }
 }
 "#,
     );
 
-    // 1. Animated Play Bar Style (12 presets)
+    // 1. Player Bar Style (8 curated presets)
     match config.player_bar_style.as_str() {
         "neon-pulse" => {
             css.push_str(
                 r#"
-/* Play Bar: neon-pulse */
+/* Play Bar: neon-pulse (Ambient Glow) */
 footer[data-testid="now-playing-bar"],
 .Root__now-playing-bar,
 .sourcetify-npb {
-  border-top: 1px solid color-mix(in srgb, var(--sourcetify-accent) 45%, transparent) !important;
-  box-shadow: 0 -4px 20px color-mix(in srgb, var(--sourcetify-accent) 16%, transparent) !important;
+  border-top: 1px solid color-mix(in srgb, var(--sourcetify-accent) 28%, transparent) !important;
 }
-[data-testid="progress-bar"] > div > div,
-.sourcetify-progress-fill {
+[data-testid="playback-progressbar"] .ISEJ4fISQcRgNTF5dVAA,
+[data-testid="playback-progressbar"] .sourcetify-progress-fill {
   background: var(--sourcetify-accent) !important;
-  animation: sourcetify-neon-pulse 2.2s ease-in-out infinite !important;
+}
+[data-testid="playback-progressbar"] [data-testid="progress-bar-background"] {
+  position: relative !important;
+}
+[data-testid="playback-progressbar"] [data-testid="progress-bar-background"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  width: var(--progress-bar-transform, 0%);
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 6px color-mix(in srgb, var(--sourcetify-accent) 48%, transparent), 0 0 12px color-mix(in srgb, var(--sourcetify-accent) 20%, transparent) !important;
+  animation: sourcetify-neon-pulse 2.6s ease-in-out infinite !important;
+}
+body.sourcetify-is-paused [data-testid="playback-progressbar"] [data-testid="progress-bar-background"]::after {
+  animation-play-state: paused !important;
+  opacity: 0.55 !important;
 }
 "#,
             );
@@ -946,23 +1034,11 @@ footer[data-testid="now-playing-bar"],
         "spectrum-eq" => {
             css.push_str(
                 r#"
-/* Play Bar: spectrum-eq */
+/* Play Bar: spectrum-eq (Audio Spectrum) */
 footer[data-testid="now-playing-bar"],
+.Root__now-playing-bar,
 .sourcetify-npb {
-  position: relative !important;
-}
-footer[data-testid="now-playing-bar"]::before,
-.sourcetify-npb::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, var(--sourcetify-accent), #38bdf8, var(--sourcetify-accent), transparent);
-  background-size: 200% 100%;
-  animation: sourcetify-aurora-sweep 4s linear infinite;
-  pointer-events: none;
+  border-top: 1px solid color-mix(in srgb, var(--sourcetify-accent) 26%, transparent) !important;
 }
 "#,
             );
@@ -970,18 +1046,23 @@ footer[data-testid="now-playing-bar"]::before,
         "aurora-sweep" => {
             css.push_str(
                 r#"
-/* Play Bar: aurora-sweep */
+/* Play Bar: aurora-sweep (Aurora Silk) */
 footer[data-testid="now-playing-bar"],
 .Root__now-playing-bar,
 .sourcetify-npb {
   background: linear-gradient(
     115deg,
     var(--spice-player) 0%,
-    color-mix(in srgb, var(--sourcetify-accent) 18%, var(--spice-player)) 50%,
+    color-mix(in srgb, var(--sourcetify-accent) 10%, var(--spice-player)) 50%,
     var(--spice-player) 100%
   ) !important;
   background-size: 220% 220% !important;
-  animation: sourcetify-aurora-sweep 8s ease infinite !important;
+  animation: sourcetify-aurora-sweep 14s ease infinite !important;
+  border-top: 1px solid var(--sourcetify-border) !important;
+}
+body.sourcetify-is-paused footer[data-testid="now-playing-bar"],
+body.sourcetify-is-paused .sourcetify-npb {
+  animation-play-state: paused !important;
 }
 "#,
             );
@@ -989,14 +1070,23 @@ footer[data-testid="now-playing-bar"],
         "vinyl-spin" => {
             css.push_str(
                 r#"
-/* Play Bar: vinyl-spin */
-[data-testid="now-playing-widget"] img[data-testid="cover-art-image"],
+/* Play Bar: vinyl-spin (Turntable Vinyl) */
 [data-testid="now-playing-bar"] [data-testid="cover-art-container"],
-.sourcetify-npb-cover,
+.sourcetify-npb-cover {
+  border-radius: 9999px !important;
+  border: 2px solid color-mix(in srgb, var(--sourcetify-accent) 55%, transparent) !important;
+  overflow: hidden !important;
+  animation: sourcetify-vinyl-spin 12s linear infinite !important;
+}
+body.sourcetify-is-paused [data-testid="now-playing-bar"] [data-testid="cover-art-container"],
+body.sourcetify-is-paused .sourcetify-npb-cover {
+  animation-play-state: paused !important;
+}
+[data-testid="now-playing-bar"] [data-testid="cover-art-container"] img,
 .sourcetify-npb-cover img {
   border-radius: 9999px !important;
-  border: 2px solid color-mix(in srgb, var(--sourcetify-accent) 65%, transparent) !important;
-  animation: sourcetify-vinyl-spin 10s linear infinite !important;
+  border: none !important;
+  animation: none !important;
 }
 "#,
             );
@@ -1004,14 +1094,19 @@ footer[data-testid="now-playing-bar"],
         "glass-pill" => {
             css.push_str(
                 r#"
-/* Play Bar: glass-pill */
+/* Play Bar: glass-pill (Floating Dock — Grid-safe inner container) */
 footer[data-testid="now-playing-bar"],
-.Root__now-playing-bar,
 .sourcetify-npb {
-  margin: 0 12px 10px 12px !important;
-  border-radius: 18px !important;
+  padding: 6px 10px 8px 10px !important;
+  background: transparent !important;
+}
+footer[data-testid="now-playing-bar"] > div:first-child,
+.sourcetify-npb > div:first-child {
+  border-radius: 16px !important;
+  background: color-mix(in srgb, var(--spice-card) 92%, var(--spice-player)) !important;
   border: 1px solid var(--sourcetify-border) !important;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45) !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42) !important;
+  padding-inline: 12px !important;
 }
 "#,
             );
@@ -1019,19 +1114,32 @@ footer[data-testid="now-playing-bar"],
         "lightsaber-jedi" => {
             css.push_str(
                 r#"
-/* Play Bar: lightsaber-jedi */
-[data-testid="progress-bar"],
-.sourcetify-progress-track {
+/* Play Bar: lightsaber-jedi (Kyber Emerald) */
+[data-testid="playback-progressbar"] [data-testid="progress-bar"],
+[data-testid="playback-progressbar"] .sourcetify-progress-track {
   color: #34f59a !important;
 }
-[data-testid="progress-bar"] > div > div,
-.sourcetify-progress-fill {
-  background: linear-gradient(90deg, #10b981, #a7f3d0 85%, #ffffff) !important;
-  box-shadow: 0 0 12px #34f59a, 0 0 24px rgba(52, 245, 154, 0.55) !important;
-  animation: sourcetify-saber-hum 1.8s ease-in-out infinite !important;
+[data-testid="playback-progressbar"] .ISEJ4fISQcRgNTF5dVAA,
+[data-testid="playback-progressbar"] .sourcetify-progress-fill {
+  background: linear-gradient(90deg, #10b981, #6ee7b7 82%, #ecfdf5) !important;
 }
-[data-testid="progress-bar-handle"],
-.sourcetify-progress-handle {
+[data-testid="playback-progressbar"] [data-testid="progress-bar-background"] {
+  position: relative !important;
+}
+[data-testid="playback-progressbar"] [data-testid="progress-bar-background"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  width: var(--progress-bar-transform, 0%);
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 5px rgba(52, 245, 154, 0.55), 0 0 10px rgba(52, 245, 154, 0.22) !important;
+  animation: sourcetify-saber-hum 2.2s ease-in-out infinite !important;
+}
+[data-testid="playback-progressbar"] [data-testid="progress-bar-handle"],
+[data-testid="playback-progressbar"] .sourcetify-progress-handle {
   background: #d4d4d8 !important;
   border: 2px solid #27272a !important;
   border-radius: 3px !important;
@@ -1042,19 +1150,32 @@ footer[data-testid="now-playing-bar"],
         "lightsaber-sith" => {
             css.push_str(
                 r#"
-/* Play Bar: lightsaber-sith */
-[data-testid="progress-bar"],
-.sourcetify-progress-track {
+/* Play Bar: lightsaber-sith (Kyber Crimson) */
+[data-testid="playback-progressbar"] [data-testid="progress-bar"],
+[data-testid="playback-progressbar"] .sourcetify-progress-track {
   color: #ff2a3c !important;
 }
-[data-testid="progress-bar"] > div > div,
-.sourcetify-progress-fill {
-  background: linear-gradient(90deg, #991b1b, #ff2a3c 85%, #ffd6da) !important;
-  box-shadow: 0 0 14px #ff2a3c, 0 0 26px rgba(255, 42, 60, 0.6) !important;
-  animation: sourcetify-saber-hum 1.5s ease-in-out infinite !important;
+[data-testid="playback-progressbar"] .ISEJ4fISQcRgNTF5dVAA,
+[data-testid="playback-progressbar"] .sourcetify-progress-fill {
+  background: linear-gradient(90deg, #991b1b, #ff2a3c 82%, #ffe4e6) !important;
 }
-[data-testid="progress-bar-handle"],
-.sourcetify-progress-handle {
+[data-testid="playback-progressbar"] [data-testid="progress-bar-background"] {
+  position: relative !important;
+}
+[data-testid="playback-progressbar"] [data-testid="progress-bar-background"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  width: var(--progress-bar-transform, 0%);
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 5px rgba(255, 42, 60, 0.55), 0 0 10px rgba(255, 42, 60, 0.22) !important;
+  animation: sourcetify-saber-hum 2s ease-in-out infinite !important;
+}
+[data-testid="playback-progressbar"] [data-testid="progress-bar-handle"],
+[data-testid="playback-progressbar"] .sourcetify-progress-handle {
   background: #18181b !important;
   border: 2px solid #ef4444 !important;
   border-radius: 3px !important;
@@ -1062,101 +1183,31 @@ footer[data-testid="now-playing-bar"],
 "#,
             );
         }
-        "hyperspace-jump" => {
-            css.push_str(
-                r#"
-/* Play Bar: hyperspace-jump */
-footer[data-testid="now-playing-bar"],
-.sourcetify-npb {
-  background: repeating-linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0.04) 0px,
-    rgba(125, 211, 252, 0.14) 2px,
-    transparent 2px,
-    transparent 38px
-  ), var(--spice-player) !important;
-  background-size: 200% 100% !important;
-  animation: sourcetify-hyperspace 6s linear infinite !important;
-}
-"#,
-            );
-        }
-        "cyberpunk-glitch" => {
-            css.push_str(
-                r#"
-/* Play Bar: cyberpunk-glitch */
-footer[data-testid="now-playing-bar"],
-.sourcetify-npb {
-  border-top: 2px solid #fcee0a !important;
-  box-shadow: 0 -2px 16px rgba(0, 240, 255, 0.25) !important;
-}
-[data-testid="progress-bar"] > div > div,
-.sourcetify-progress-fill {
-  background: linear-gradient(90deg, #00f0ff, #fcee0a, #ff0055) !important;
-  animation: sourcetify-glitch 3.5s steps(1, end) infinite !important;
-}
-"#,
-            );
-        }
-        "synthwave-outrun" => {
-            css.push_str(
-                r#"
-/* Play Bar: synthwave-outrun */
-footer[data-testid="now-playing-bar"],
-.sourcetify-npb {
-  background: linear-gradient(90deg, rgba(255, 42, 133, 0.16), rgba(56, 189, 248, 0.14), var(--spice-player)) !important;
-  border-top: 1px solid rgba(255, 42, 133, 0.55) !important;
-}
-[data-testid="progress-bar"] > div > div,
-.sourcetify-progress-fill {
-  background: linear-gradient(90deg, #ff2a85, #f59e0b, #38bdf8) !important;
-}
-"#,
-            );
-        }
-        "arcade-8bit" => {
-            css.push_str(
-                r#"
-/* Play Bar: arcade-8bit */
-footer[data-testid="now-playing-bar"],
-.sourcetify-npb {
-  border-top: 2px dashed var(--sourcetify-accent) !important;
-}
-[data-testid="progress-bar"] > div > div,
-.sourcetify-progress-fill {
-  border-radius: 0px !important;
-  background: repeating-linear-gradient(
-    90deg,
-    var(--sourcetify-accent) 0px,
-    var(--sourcetify-accent) 8px,
-    transparent 8px,
-    transparent 11px
-  ) !important;
-}
-"#,
-            );
-        }
         _ => {}
     }
 
-    // 2. Button Style (7 presets)
+    // 2. Button Style (5 curated presets)
     match config.button_style.as_str() {
         "pill-glow" => {
             css.push_str(
                 r#"
 /* Buttons: pill-glow */
-button[data-testid="control-button-playpause"],
-button[data-testid="play-button"],
-.sourcetify-play-btn,
-.Button-sc-qlcn5g-0 {
+button[data-testid="play-button"] > [class*="button-primary__inner"],
+button[data-testid="play-button"] > [class*="ButtonInner"],
+[data-encore-id="buttonPrimary"] > [class*="button-primary__inner"],
+[data-encore-id="buttonPrimary"] > [class*="ButtonInner"],
+button[data-testid="control-button-playpause"] {
+  --encore-button-corner-radius: 9999px;
   border-radius: 9999px !important;
-  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease !important;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms ease !important;
 }
-button[data-testid="control-button-playpause"]:hover,
-button[data-testid="play-button"]:hover,
-.sourcetify-play-btn:hover {
-  transform: scale(1.06) !important;
-  box-shadow: 0 0 20px color-mix(in srgb, var(--sourcetify-accent) 65%, transparent) !important;
+button[data-testid="play-button"]:hover > [class*="button-primary__inner"],
+button[data-testid="play-button"]:hover > [class*="ButtonInner"],
+[data-encore-id="buttonPrimary"]:hover > [class*="button-primary__inner"],
+[data-encore-id="buttonPrimary"]:hover > [class*="ButtonInner"],
+button[data-testid="control-button-playpause"]:hover {
+  transform: scale(1.05) !important;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--sourcetify-accent) 48%, transparent) !important;
 }
 "#,
             );
@@ -1165,10 +1216,12 @@ button[data-testid="play-button"]:hover,
             css.push_str(
                 r#"
 /* Buttons: squircle-sharp */
-button[data-testid="control-button-playpause"],
-button[data-testid="play-button"],
-.sourcetify-play-btn,
-.Button-sc-qlcn5g-0 {
+button[data-testid="play-button"] > [class*="button-primary__inner"],
+button[data-testid="play-button"] > [class*="ButtonInner"],
+[data-encore-id="buttonPrimary"] > [class*="button-primary__inner"],
+[data-encore-id="buttonPrimary"] > [class*="ButtonInner"],
+button[data-testid="control-button-playpause"] {
+  --encore-button-corner-radius: 10px;
   border-radius: 10px !important;
 }
 "#,
@@ -1178,19 +1231,30 @@ button[data-testid="play-button"],
             css.push_str(
                 r#"
 /* Buttons: outline-editorial */
-button[data-testid="control-button-playpause"],
-button[data-testid="play-button"],
-.sourcetify-play-btn,
-.Button-sc-qlcn5g-0 {
+button[data-testid="play-button"] > [class*="button-primary__inner"],
+button[data-testid="play-button"] > [class*="ButtonInner"],
+[data-encore-id="buttonPrimary"] > [class*="button-primary__inner"],
+[data-encore-id="buttonPrimary"] > [class*="ButtonInner"],
+button[data-testid="control-button-playpause"] {
+  --encore-button-corner-radius: 6px;
   border-radius: 6px !important;
   background: transparent !important;
   color: var(--sourcetify-accent) !important;
   border: 1px solid var(--sourcetify-accent) !important;
 }
-button[data-testid="control-button-playpause"]:hover,
-button[data-testid="play-button"]:hover,
-.sourcetify-play-btn:hover {
+button[data-testid="control-button-playpause"] > span {
+  background: transparent !important;
+  color: var(--sourcetify-accent) !important;
+}
+button[data-testid="play-button"]:hover > [class*="button-primary__inner"],
+button[data-testid="play-button"]:hover > [class*="ButtonInner"],
+[data-encore-id="buttonPrimary"]:hover > [class*="button-primary__inner"],
+[data-encore-id="buttonPrimary"]:hover > [class*="ButtonInner"],
+button[data-testid="control-button-playpause"]:hover {
   background: var(--sourcetify-accent) !important;
+  color: var(--sourcetify-on-accent) !important;
+}
+button[data-testid="control-button-playpause"]:hover > span {
   color: var(--sourcetify-on-accent) !important;
 }
 "#,
@@ -1200,48 +1264,23 @@ button[data-testid="play-button"]:hover,
             css.push_str(
                 r#"
 /* Buttons: tactile-3d */
-button[data-testid="control-button-playpause"],
-button[data-testid="play-button"],
-.sourcetify-play-btn,
-.Button-sc-qlcn5g-0 {
+button[data-testid="play-button"] > [class*="button-primary__inner"],
+button[data-testid="play-button"] > [class*="ButtonInner"],
+[data-encore-id="buttonPrimary"] > [class*="button-primary__inner"],
+[data-encore-id="buttonPrimary"] > [class*="ButtonInner"],
+button[data-testid="control-button-playpause"] {
+  --encore-button-corner-radius: 12px;
   border-radius: 12px !important;
-  box-shadow: 0 4px 0 color-mix(in srgb, var(--sourcetify-accent) 45%, #000000) !important;
-  transition: transform 80ms ease, box-shadow 80ms ease !important;
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--sourcetify-accent) 45%, #000000) !important;
+  transition: transform 90ms ease, box-shadow 90ms ease !important;
 }
-button[data-testid="control-button-playpause"]:active,
-button[data-testid="play-button"]:active,
-.sourcetify-play-btn:active {
+button[data-testid="play-button"]:active > [class*="button-primary__inner"],
+button[data-testid="play-button"]:active > [class*="ButtonInner"],
+[data-encore-id="buttonPrimary"]:active > [class*="button-primary__inner"],
+[data-encore-id="buttonPrimary"]:active > [class*="ButtonInner"],
+button[data-testid="control-button-playpause"]:active {
   transform: translateY(2px) !important;
   box-shadow: 0 1px 0 color-mix(in srgb, var(--sourcetify-accent) 45%, #000000) !important;
-}
-"#,
-            );
-        }
-        "cyber-chamfer" => {
-            css.push_str(
-                r#"
-/* Buttons: cyber-chamfer */
-button[data-testid="control-button-playpause"],
-button[data-testid="play-button"],
-.sourcetify-play-btn,
-.Button-sc-qlcn5g-0 {
-  border-radius: 2px !important;
-  clip-path: polygon(8px 0%, 100% 0%, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0% 100%, 0% 8px) !important;
-}
-"#,
-            );
-        }
-        "retro-arcade" => {
-            css.push_str(
-                r#"
-/* Buttons: retro-arcade */
-button[data-testid="control-button-playpause"],
-button[data-testid="play-button"],
-.sourcetify-play-btn,
-.Button-sc-qlcn5g-0 {
-  border-radius: 0px !important;
-  border: 2px solid var(--text-base) !important;
-  box-shadow: 3px 3px 0px #000000 !important;
 }
 "#,
             );
@@ -1249,129 +1288,24 @@ button[data-testid="play-button"],
         _ => {}
     }
 
-    // 3. Profile Banner (embedded CSP-immune /sourcetify/custom-banner.<ext> first, else preset gradient)
-    let banner_bg = if let Some(local_path) = embedded_banner_path {
-        Some(format!(
-            "linear-gradient(180deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.38) 58%, var(--spice-main, #000000) 100%), url(\"{local_path}\") center 25% / cover no-repeat"
-        ))
-    } else if let Some(safe_url) = sanitize_banner_url(config.profile_banner_url.as_deref()) {
-        Some(format!(
-            "linear-gradient(180deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.38) 58%, var(--spice-main, #000000) 100%), url(\"{safe_url}\") center 25% / cover no-repeat"
-        ))
-    } else {
-        match config.profile_banner_preset.as_str() {
-            "emerald-aurora" => Some(format!(
-                "radial-gradient(circle at 18% 20%, color-mix(in srgb, var(--sourcetify-accent) 44%, transparent), transparent 55%), linear-gradient(135deg, {}, {})",
-                v.surface, v.canvas
-            )),
-            "cyber-grid" => Some(
-                "linear-gradient(rgba(127,227,196,0.10) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, rgba(127,227,196,0.10) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(135deg, #04100d, #0a0a0a)".into(),
-            ),
-            "midnight-cosmos" => Some(
-                "radial-gradient(circle at 75% 25%, rgba(167,139,250,0.42), transparent 55%), linear-gradient(135deg, #090914, #14142b)".into(),
-            ),
-            "sunset-horizon" => Some(
-                "radial-gradient(circle at 25% 20%, rgba(245,158,11,0.42), transparent 55%), linear-gradient(135deg, #1a100c, #281318)".into(),
-            ),
-            "nordic-mist" => Some(
-                "radial-gradient(circle at 70% 25%, rgba(136,192,208,0.38), transparent 55%), linear-gradient(135deg, #181c24, #232934)".into(),
-            ),
-            "star-wars-hyperspace" => Some(
-                "radial-gradient(circle at 50% 45%, rgba(186,230,253,0.42), transparent 45%), repeating-radial-gradient(circle at 50% 45%, rgba(255,255,255,0.12) 0 1px, transparent 1px 16px), linear-gradient(135deg, #02040a, #091326)".into(),
-            ),
-            "tatooine-twin-suns" => Some(
-                "radial-gradient(circle at 68% 34%, rgba(253,224,71,0.58), transparent 18%), radial-gradient(circle at 54% 46%, rgba(249,115,22,0.52), transparent 22%), linear-gradient(180deg, #271522 0%, #5c231c 62%, #1d120c 100%)".into(),
-            ),
-            "cyberpunk-nightcity" => Some(
-                "radial-gradient(circle at 22% 24%, rgba(252,238,10,0.38), transparent 45%), radial-gradient(circle at 80% 30%, rgba(0,240,255,0.34), transparent 50%), linear-gradient(135deg, #0b0c14, #1c1030)".into(),
-            ),
-            "sakura-zen" => Some(
-                "radial-gradient(circle at 72% 28%, rgba(244,114,182,0.40), transparent 50%), radial-gradient(circle at 20% 30%, rgba(251,207,232,0.22), transparent 45%), linear-gradient(135deg, #191322, #2b182c)".into(),
-            ),
-            _ => None,
-        }
-    };
-
-    if let Some(bg) = banner_bg {
-        css.push_str(&format!(
-            r#"
-/* Profile Banner (Spotify v1.3.13 entity-header safe) */
-.sourcetify-profile-banner,
-[data-testid="profile-header"] .main-entityHeader-background {{
-  position: relative !important;
-  overflow: hidden !important;
-  min-height: 260px !important;
-  padding-top: 28px !important;
-  padding-bottom: 24px !important;
-  background: {bg} !important;
-  background-image: {bg} !important;
-  background-size: cover !important;
-  background-position: center 25% !important;
-  background-repeat: no-repeat !important;
-  border-radius: 8px 8px 0 0 !important;
-}}
-/* Clear Spotify v1.3.13 opaque extracted-color layers that cover the banner */
-.sourcetify-profile-banner > .uP1rcUSIWCFaOZaoH0ZG,
-.sourcetify-profile-banner > .nfBy1HoO33kgPOyEc3WZ,
-.sourcetify-profile-banner > .hbNOZbHD3bPL3OcHQWNn,
-.sourcetify-profile-banner > [data-seamless-gradient],
-.sourcetify-profile-banner > [class*="backgroundColor"],
-.sourcetify-profile-banner > .main-entityHeader-backgroundColor,
-.sourcetify-profile-banner > .main-entityHeader-overlay {{
-  background: transparent !important;
-  background-color: transparent !important;
-  background-image: none !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-}}
-/* Keep hero avatar and text crisp above the banner */
-.sourcetify-profile-banner > .contentSpacing,
-.sourcetify-profile-banner > .MhpnBHXzzM8mn4zkWzg8 {{
-  position: relative !important;
-  z-index: 2 !important;
-}}
-.sourcetify-profile-banner [data-testid="user-image"] {{
-  position: relative !important;
-  z-index: 3 !important;
-  opacity: 1 !important;
-  visibility: visible !important;
-  display: flex !important;
-}}
-.sourcetify-profile-banner [data-testid="user-image"] img {{
-  opacity: 1 !important;
-  visibility: visible !important;
-}}
-.sourcetify-profile-banner h1,
-.sourcetify-profile-banner span,
-.sourcetify-profile-banner p {{
-  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.72) !important;
-}}
-/* Remove Spotify's mismatched olive/extracted-color 232px fade below the profile banner */
-.sourcetify-profile-page .IfBZ5VdI_2nwDMl4H6Yh,
-.sourcetify-profile-page .r8bczAWCEgb9_L0iyIcc,
-.sourcetify-profile-page .main-actionBarBackground-background {{
-  background: transparent !important;
-  background-color: transparent !important;
-  background-image: none !important;
-}}
-"#
-        ));
-    }
-
-    // 4. PFP Avatar Frame (10 presets)
+    // 3. PFP Avatar Frame (6 curated presets — rendered on wrapper container .sourcetify-pfp-wrap)
     match config.pfp_frame_style.as_str() {
         "emerald-ring" => {
             css.push_str(
                 r#"
-/* PFP Frame: emerald-ring */
-.sourcetify-pfp-avatar,
-[data-testid="user-widget-avatar"],
-.main-avatar-avatar,
-[data-testid="user-widget-link"] img {
+/* PFP Frame: emerald-ring (Accent Ring) */
+.sourcetify-pfp-wrap {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
   border-radius: 9999px !important;
-  outline: 2px solid var(--sourcetify-accent) !important;
-  outline-offset: 2px !important;
-  box-shadow: 0 0 12px color-mix(in srgb, var(--sourcetify-accent) 45%, transparent) !important;
+  padding: 2px !important;
+  background: var(--sourcetify-accent) !important;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--sourcetify-accent) 32%, transparent) !important;
+  overflow: visible !important;
+}
+.sourcetify-pfp-wrap img {
+  border-radius: 9999px !important;
 }
 "#,
             );
@@ -1379,25 +1313,19 @@ button[data-testid="play-button"],
         "neon-rotate" => {
             css.push_str(
                 r#"
-/* PFP Frame: neon-rotate */
-.sourcetify-pfp-avatar,
-[data-testid="user-widget-link"],
-[data-testid="user-widget-avatar"] {
-  position: relative !important;
+/* PFP Frame: neon-rotate (Prism Orbit) */
+.sourcetify-pfp-wrap {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
   border-radius: 9999px !important;
-  outline: 2px solid var(--sourcetify-accent) !important;
-  outline-offset: 2px !important;
-  box-shadow: 0 0 14px color-mix(in srgb, var(--sourcetify-accent) 55%, transparent) !important;
+  padding: 2px !important;
+  background: conic-gradient(from var(--sourcetify-angle), var(--sourcetify-accent), #38bdf8, #a78bfa, var(--sourcetify-accent)) !important;
+  animation: sourcetify-angle-spin 4s linear infinite !important;
+  overflow: visible !important;
 }
-[data-testid="user-widget-link"]::after,
-[data-testid="user-image"]::after {
-  content: "";
-  position: absolute;
-  inset: -4px;
-  border-radius: 9999px;
-  border: 2px dashed color-mix(in srgb, var(--sourcetify-accent) 75%, transparent);
-  animation: sourcetify-ring-rotate 6s linear infinite;
-  pointer-events: none;
+.sourcetify-pfp-wrap img {
+  border-radius: 9999px !important;
 }
 "#,
             );
@@ -1405,15 +1333,19 @@ button[data-testid="play-button"],
         "gold-crown" => {
             css.push_str(
                 r#"
-/* PFP Frame: gold-crown */
-.sourcetify-pfp-avatar,
-[data-testid="user-widget-avatar"],
-.main-avatar-avatar,
-[data-testid="user-widget-link"] img {
+/* PFP Frame: gold-crown (Warm Gold) */
+.sourcetify-pfp-wrap {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
   border-radius: 9999px !important;
-  outline: 2px solid #f2c477 !important;
-  outline-offset: 2px !important;
-  box-shadow: 0 0 14px rgba(242, 196, 119, 0.55) !important;
+  padding: 2px !important;
+  background: linear-gradient(135deg, #f59e0b, #fde68a 50%, #d97706) !important;
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.28) !important;
+  overflow: visible !important;
+}
+.sourcetify-pfp-wrap img {
+  border-radius: 9999px !important;
 }
 "#,
             );
@@ -1421,30 +1353,19 @@ button[data-testid="play-button"],
         "holo-prism" => {
             css.push_str(
                 r#"
-/* PFP Frame: holo-prism */
-.sourcetify-pfp-avatar,
-[data-testid="user-widget-avatar"],
-.main-avatar-avatar,
-[data-testid="user-widget-link"] img {
+/* PFP Frame: holo-prism (Iridescent Halo) */
+.sourcetify-pfp-wrap {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
   border-radius: 9999px !important;
-  outline: 2px solid #7fe3c4 !important;
-  outline-offset: 2px !important;
-  animation: sourcetify-holo-shift 5s ease-in-out infinite !important;
+  padding: 2px !important;
+  background: conic-gradient(from var(--sourcetify-angle), #7fe3c4, #7cd8e6, #b79cff, #f4a46c, #7fe3c4) !important;
+  animation: sourcetify-angle-spin 6s linear infinite !important;
+  overflow: visible !important;
 }
-"#,
-            );
-        }
-        "pixel-badge" => {
-            css.push_str(
-                r#"
-/* PFP Frame: pixel-badge */
-.sourcetify-pfp-avatar,
-[data-testid="user-widget-avatar"],
-.main-avatar-avatar,
-[data-testid="user-widget-link"] img {
-  border-radius: 8px !important;
-  outline: 2px solid var(--sourcetify-accent) !important;
-  outline-offset: 1px !important;
+.sourcetify-pfp-wrap img {
+  border-radius: 9999px !important;
 }
 "#,
             );
@@ -1452,59 +1373,19 @@ button[data-testid="play-button"],
         "saber-duel" => {
             css.push_str(
                 r#"
-/* PFP Frame: saber-duel */
-.sourcetify-pfp-avatar,
-[data-testid="user-widget-avatar"],
-[data-testid="user-widget-link"] img {
+/* PFP Frame: saber-duel (Dual Kyber) */
+.sourcetify-pfp-wrap {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
   border-radius: 9999px !important;
-  outline: 2px solid #38bdf8 !important;
-  outline-offset: 2px !important;
-  box-shadow: -4px 0 14px rgba(56, 189, 248, 0.6), 4px 0 14px rgba(255, 42, 60, 0.6) !important;
+  padding: 2px !important;
+  background: conic-gradient(from var(--sourcetify-angle), #34f59a 0deg 170deg, #ffffff 180deg, #ff2a3c 190deg 350deg, #ffffff 360deg) !important;
+  animation: sourcetify-angle-spin 3.8s linear infinite !important;
+  overflow: visible !important;
 }
-"#,
-            );
-        }
-        "beskar-steel" => {
-            css.push_str(
-                r#"
-/* PFP Frame: beskar-steel */
-.sourcetify-pfp-avatar,
-[data-testid="user-widget-avatar"],
-[data-testid="user-widget-link"] img {
+.sourcetify-pfp-wrap img {
   border-radius: 9999px !important;
-  outline: 3px solid #cbd5e1 !important;
-  outline-offset: 1px !important;
-  box-shadow: 0 0 12px rgba(203, 213, 225, 0.45) !important;
-}
-"#,
-            );
-        }
-        "cyber-hud" => {
-            css.push_str(
-                r#"
-/* PFP Frame: cyber-hud */
-.sourcetify-pfp-avatar,
-[data-testid="user-widget-avatar"],
-[data-testid="user-widget-link"] img {
-  border-radius: 6px !important;
-  outline: 2px dashed #fcee0a !important;
-  outline-offset: 2px !important;
-  box-shadow: 0 0 14px rgba(0, 240, 255, 0.45) !important;
-}
-"#,
-            );
-        }
-        "sakura-halo" => {
-            css.push_str(
-                r#"
-/* PFP Frame: sakura-halo */
-.sourcetify-pfp-avatar,
-[data-testid="user-widget-avatar"],
-[data-testid="user-widget-link"] img {
-  border-radius: 9999px !important;
-  outline: 2px solid #f472b6 !important;
-  outline-offset: 2px !important;
-  box-shadow: 0 0 16px rgba(244, 114, 182, 0.55) !important;
 }
 "#,
             );
@@ -1512,60 +1393,277 @@ button[data-testid="play-button"],
         _ => {}
     }
 
-    // 5. v0.3.0 / v0.4.0 CSS Extensions
+    // 4. Typography Studio
+    let font_stack = match config.font_family.as_str() {
+        "inter" => Some(r#""Inter", "Segoe UI Variable", "Segoe UI", sans-serif"#),
+        "geist" => Some(r#""Geist", "Inter", "Segoe UI Variable", sans-serif"#),
+        "space-grotesk" => Some(r#""Space Grotesk", "Inter", "Segoe UI", sans-serif"#),
+        "jetbrains-mono" => Some(r#""JetBrains Mono", "Cascadia Code", Consolas, monospace"#),
+        "system-ui" => Some(r#""Segoe UI Variable", "Segoe UI", system-ui, sans-serif"#),
+        _ => None,
+    };
+    if let Some(stack) = font_stack {
+        css.push_str(&format!(
+            r#"
+/* Typography: {} */
+:root,
+body,
+.encore-dark-theme,
+.encore-light-theme {{
+  --font-family: {stack} !important;
+  --encore-body-font-stack: {stack} !important;
+  --encore-title-font-stack: {stack} !important;
+}}
+body,
+button,
+input,
+textarea {{
+  font-family: {stack} !important;
+}}
+"#,
+            config.font_family
+        ));
+    }
+
+    // 5. Tracklist Density
+    match config.tracklist_density.as_str() {
+        "compact" => {
+            css.push_str(
+                r#"
+/* Density: compact (40px) */
+[data-testid="tracklist-row"] {
+  height: 40px !important;
+  min-height: 40px !important;
+}
+"#,
+            );
+        }
+        "comfortable" => {
+            css.push_str(
+                r#"
+/* Density: comfortable (64px) */
+[data-testid="tracklist-row"] {
+  height: 64px !important;
+  min-height: 64px !important;
+}
+"#,
+            );
+        }
+        _ => {}
+    }
+
+    // 6. Visual & Player Extensions
     if has("animated-cover-glow") {
         css.push_str(
             r#"
 /* Extension: animated-cover-glow */
 [data-testid="now-playing-widget"] [data-testid="cover-art-image"],
 .sourcetify-npb-cover {
-  box-shadow: 0 0 22px color-mix(in srgb, var(--sourcetify-accent) 45%, transparent) !important;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--sourcetify-accent) 28%, transparent) !important;
 }
 "#,
         );
     }
 
-    if has("mini-eq-visualizer") {
+    if has("mini-eq-visualizer") || config.player_bar_style == "spectrum-eq" {
         css.push_str(
             r#"
-/* Extension: mini-eq-visualizer */
+/* Extension: mini-eq-visualizer (Reactive 5-bar Spectrum EQ — JS rAF driven) */
 .sourcetify-mini-eq {
   display: inline-flex;
   align-items: flex-end;
-  gap: 2px;
-  height: 14px;
+  gap: 2.5px;
+  height: 16px;
   padding: 2px 6px;
-  border-radius: 9999px;
-  background: color-mix(in srgb, var(--sourcetify-accent) 14%, transparent);
-  margin-left: 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--sourcetify-accent) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sourcetify-accent) 20%, transparent);
+  margin-left: 10px;
+  flex-shrink: 0;
+  transition: opacity 220ms ease;
+}
+.sourcetify-mini-eq[data-mode="paused"] {
+  opacity: 0.45;
 }
 .sourcetify-mini-eq span {
-  width: 2px;
+  width: 2.5px;
   height: 100%;
   border-radius: 2px;
   background: var(--sourcetify-accent);
   transform-origin: bottom;
-  animation: sourcetify-eq-bar 0.9s ease-in-out infinite;
+  transform: scaleY(0.16);
+  will-change: transform;
 }
-.sourcetify-mini-eq span:nth-child(2) { animation-delay: 0.15s; }
-.sourcetify-mini-eq span:nth-child(3) { animation-delay: 0.35s; }
-.sourcetify-mini-eq span:nth-child(4) { animation-delay: 0.22s; }
 "#,
         );
     }
 
     if has("sleek-progress-tooltip") {
+        let is_lightsaber = matches!(
+            config.player_bar_style.as_str(),
+            "lightsaber-jedi" | "lightsaber-sith"
+        );
         css.push_str(
             r#"
 /* Extension: sleek-progress-tooltip */
 [data-testid="playback-progressbar"]:hover [data-testid="progress-bar"],
-.sourcetify-progress-track:hover {
+[data-testid="playback-progressbar"]:hover .sourcetify-progress-track {
   --progress-bar-height: 6px;
 }
-[data-testid="progress-bar-handle"],
-.sourcetify-progress-handle {
+"#,
+        );
+        if !is_lightsaber {
+            css.push_str(
+                r#"[data-testid="playback-progressbar"] [data-testid="progress-bar-handle"],
+[data-testid="playback-progressbar"] .sourcetify-progress-handle {
   background: var(--sourcetify-accent) !important;
-  box-shadow: 0 0 10px var(--sourcetify-accent) !important;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--sourcetify-accent) 55%, transparent) !important;
+}
+"#,
+            );
+        }
+    }
+
+    if has("ambient-now-playing") {
+        css.push_str(
+            r#"
+/* Extension: ambient-now-playing (Strictly right panel & cinema mode; never touches entity-header) */
+.Root__right-sidebar,
+[data-testid="NPV_Panel_OpenDiv"] {
+  position: relative !important;
+  overflow: hidden !important;
+}
+.Root__right-sidebar::before {
+  content: "";
+  position: absolute;
+  inset: -16px;
+  background-image: var(--sourcetify-cover-url, none);
+  background-size: cover;
+  background-position: center;
+  opacity: 0.14;
+  filter: blur(28px) saturate(1.3);
+  pointer-events: none;
+  z-index: 0;
+  transition: background-image 600ms ease, opacity 400ms ease;
+}
+.Root__right-sidebar > * {
+  position: relative;
+  z-index: 1;
+}
+"#,
+        );
+    }
+
+    if has("volume-percent-scroll") {
+        css.push_str(
+            r#"
+/* Extension: volume-percent-scroll */
+.sourcetify-vol-pill {
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-subdued, #a3a3a3);
+  min-width: 32px;
+  text-align: right;
+  margin-left: 6px;
+  user-select: none;
+  pointer-events: none;
+}
+"#,
+        );
+    }
+
+    if has("sleep-timer") {
+        css.push_str(
+            r#"
+/* Extension: sleep-timer */
+.sourcetify-sleep-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+}
+.sourcetify-sleep-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-subdued, #a3a3a3);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+.sourcetify-sleep-btn:hover {
+  color: var(--text-base, #fff);
+  background: rgba(255, 255, 255, 0.08);
+}
+.sourcetify-sleep-btn[data-active="true"] {
+  color: var(--sourcetify-accent);
+  background: color-mix(in srgb, var(--sourcetify-accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--sourcetify-accent) 32%, transparent);
+}
+.sourcetify-sleep-menu {
+  position: fixed;
+  z-index: 99998;
+  min-width: 148px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--spice-card, #121212);
+  border: 1px solid var(--sourcetify-border, rgba(255, 255, 255, 0.12));
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sourcetify-sleep-menu button {
+  all: unset;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--spice-text, #f4f4f4);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.sourcetify-sleep-menu button:hover {
+  background: color-mix(in srgb, var(--sourcetify-accent) 18%, transparent);
+}
+"#,
+        );
+    }
+
+    if has("lyrics-focus") {
+        css.push_str(
+            r#"
+/* Extension: lyrics-focus copy button */
+.sourcetify-copy-lyrics-btn {
+  position: fixed;
+  bottom: 108px;
+  right: 28px;
+  z-index: 9000;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 9999px;
+  border: 1px solid var(--sourcetify-border, rgba(255, 255, 255, 0.14));
+  background: color-mix(in srgb, var(--spice-card, #121212) 92%, transparent);
+  color: var(--spice-text, #f4f4f4);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 140ms ease, transform 140ms ease;
+}
+.sourcetify-copy-lyrics-btn:hover {
+  border-color: var(--sourcetify-accent);
+  transform: translateY(-1px);
 }
 "#,
         );
@@ -1772,90 +1870,108 @@ pub fn generate_user_extensions_css(user_plugins: &[UserExtensionInfo]) -> Strin
     out
 }
 
-/// Generates `sourcetify/extensions.js` with default external banner URL handling.
+/// Generates `sourcetify/extensions.js`.
 #[must_use]
 pub fn generate_extensions_js(config: &PatcherConfig) -> String {
-    generate_extensions_js_with_plugins(config, None, &[])
+    generate_extensions_js_with_plugins(config, &[])
 }
 
-/// Generates `sourcetify/extensions.js` with an optional embedded banner path.
+/// Generates an isolated script file (`sourcetify/plugins/<id>.js`) for a single community extension.
 #[must_use]
-pub fn generate_extensions_js_with_banner(
-    config: &PatcherConfig,
-    embedded_banner_path: Option<&str>,
-) -> String {
-    generate_extensions_js_with_plugins(config, embedded_banner_path, &[])
+pub fn generate_user_plugin_js(plugin: &UserExtensionInfo) -> String {
+    let id_json = serde_json::to_string(&plugin.id).unwrap_or_else(|_| String::from("\"\""));
+    format!(
+        "// Sourcetify Community Plugin: {id}\n(function (Sourcetify) {{\n  \"use strict\";\n  const __pluginId = {id_json};\n  try {{\n{code}\n  }} catch (err) {{\n    console.error(\"[Sourcetify Plugin]\", __pluginId, err);\n  }}\n}})(window.__sourcetifyApi || window.Sourcetify);\n",
+        id = plugin.id,
+        id_json = id_json,
+        code = plugin.js_code,
+    )
 }
 
-/// Generates `sourcetify/extensions.js` (v0.5.0) with:
-/// - `<style id="sourcetify-runtime-override">` kept at the end of `document.head`
-/// - Spotify 1.3.13 DOM tagger (`.sourcetify-npb`, `.sourcetify-progress-*`, `.sourcetify-npb-cover`,
-///   `.sourcetify-play-btn`, `.sourcetify-profile-banner`, `.sourcetify-pfp-avatar`)
-/// - `window.__sourcetifyApi` & `window.Sourcetify` Community SDK + isolated plugin IIFEs
+/// Generates `sourcetify/extensions.js` with runtime override keeping, DOM tagging,
+/// real play/pause detection, WASAPI-backed Spectrum EQ with organic rAF fallback,
+/// dynamic cover accent, ambient panel backdrop, volume % + fine scroll, sleep timer,
+/// lyrics copy action, and the Community SDK.
 #[must_use]
 pub fn generate_extensions_js_with_plugins(
     config: &PatcherConfig,
-    embedded_banner_path: Option<&str>,
     user_plugins: &[UserExtensionInfo],
 ) -> String {
+    let version = env!("CARGO_PKG_VERSION");
+    let version_json = serde_json::to_string(version).unwrap_or_else(|_| String::from("\"0.0.0\""));
     let has = |id: &str| config.enabled_extensions.iter().any(|ext| ext == id);
     let clean_bloat = has("clean-bloat");
     let power_shortcuts = has("power-shortcuts");
     let dev_tools = has("dev-tools");
-    let mini_eq = has("mini-eq-visualizer");
+    let mini_eq = has("mini-eq-visualizer") || config.player_bar_style == "spectrum-eq";
     let copy_track = has("copy-track-shortcut");
     let hide_podcasts = has("hide-podcasts-audiobooks");
     let immersive_fs = has("immersive-fullscreen");
+    let dynamic_accent = has("dynamic-cover-accent");
+    let ambient_np = has("ambient-now-playing");
+    let volume_pill = has("volume-percent-scroll");
+    let sleep_timer = has("sleep-timer");
+    let lyrics_copy = has("lyrics-focus");
+    let eq_bridge = config.audio_eq_bridge;
+    let reduced_motion = config.reduced_motion || config.motion_profile == "instant";
+
+    let theme_json =
+        serde_json::to_string(&config.theme_id).unwrap_or_else(|_| String::from("\"\""));
+    let motion_json =
+        serde_json::to_string(&config.motion_profile).unwrap_or_else(|_| String::from("\"\""));
+    let play_bar_json =
+        serde_json::to_string(&config.player_bar_style).unwrap_or_else(|_| String::from("\"\""));
+    let button_style_json =
+        serde_json::to_string(&config.button_style).unwrap_or_else(|_| String::from("\"\""));
+    let pfp_json =
+        serde_json::to_string(&config.pfp_frame_style).unwrap_or_else(|_| String::from("\"\""));
+    let font_json =
+        serde_json::to_string(&config.font_family).unwrap_or_else(|_| String::from("\"\""));
+    let density_json =
+        serde_json::to_string(&config.tracklist_density).unwrap_or_else(|_| String::from("\"\""));
     let exts_json =
         serde_json::to_string(&config.enabled_extensions).unwrap_or_else(|_| String::from("[]"));
-    let user_exts_json = serde_json::to_string(&config.enabled_user_extensions)
-        .unwrap_or_else(|_| String::from("[]"));
+    let user_ext_ids: Vec<&str> = user_plugins.iter().map(|p| p.id.as_str()).collect();
+    let user_exts_json =
+        serde_json::to_string(&user_ext_ids).unwrap_or_else(|_| String::from("[]"));
 
-    let mut combined_css = generate_theme_css(&config.theme_id, &config.custom_css);
-    combined_css.push('\n');
-    combined_css.push_str(&generate_customization_css_with_banner(
-        config,
-        embedded_banner_path,
-    ));
-    combined_css.push('\n');
-    combined_css.push_str(&generate_perf_css(
+    let mut runtime_css = generate_theme_css_with_custom(
+        &config.theme_id,
+        config.custom_theme.as_ref(),
+        &config.custom_css,
+    );
+    runtime_css.push('\n');
+    runtime_css.push_str(&generate_customization_css(config));
+    runtime_css.push('\n');
+    runtime_css.push_str(&generate_user_extensions_css(user_plugins));
+    runtime_css.push('\n');
+    runtime_css.push_str(&generate_perf_css(
         &config.enabled_extensions,
         &config.motion_profile,
         config.reduced_motion,
     ));
-    combined_css.push_str(&generate_user_extensions_css(user_plugins));
-    let runtime_css_json =
-        serde_json::to_string(&combined_css).unwrap_or_else(|_| String::from("\"\""));
-
-    let mut plugin_blocks = String::new();
-    for plugin in user_plugins {
-        if plugin.js_code.trim().is_empty() {
-            continue;
-        }
-        let id_json = serde_json::to_string(&plugin.id).unwrap_or_else(|_| String::from("\"\""));
-        plugin_blocks.push_str(&format!(
-            "\n  // Community Plugin: {id}\n  (function (Sourcetify) {{\n    const __pluginId = {id_json};\n    try {{\n{code}\n    }} catch (err) {{\n      console.error(\"[Sourcetify Plugin]\", __pluginId, err);\n    }}\n  }})(window.__sourcetifyApi);\n",
-            id = plugin.id,
-            id_json = id_json,
-            code = plugin.js_code,
-        ));
-    }
+    let runtime_css_json = serde_json::to_string(&runtime_css)
+        .unwrap_or_else(|_| String::from("\"\""))
+        .replace("</", "<\\/");
 
     format!(
-        r#"// Sourcetify Runtime Extensions & Community SDK (v0.5.2)
+        r##"// Sourcetify v{version} Extensions Runtime & Community SDK
 (function () {{
   "use strict";
   const RUNTIME_CSS = {runtime_css_json};
+  const EQ_SSE_URL = "http://127.0.0.1:42913/eq";
   const meta = {{
-    version: "0.5.2",
-    themeId: {theme:?},
-    motionProfile: {motion:?},
-    playerBarStyle: {play_bar:?},
-    buttonStyle: {button_style:?},
-    profileBannerPreset: {banner:?},
-    pfpFrameStyle: {pfp:?},
+    version: {version_json},
+    themeId: {theme_json},
+    motionProfile: {motion_json},
+    playerBarStyle: {play_bar_json},
+    buttonStyle: {button_style_json},
+    pfpFrameStyle: {pfp_json},
+    fontFamily: {font_json},
+    tracklistDensity: {density_json},
     enabledExtensions: {exts_json},
     enabledUserExtensions: {user_exts_json},
+    audioEqBridge: {eq_bridge},
     devTools: {dev_tools}
   }};
   window.__sourcetify = meta;
@@ -1879,12 +1995,12 @@ pub fn generate_extensions_js_with_plugins(
     const npb = document.querySelector('[data-testid="now-playing-bar"]');
     if (npb) npb.classList.add("sourcetify-npb");
 
-    document.querySelectorAll('[data-testid="progress-bar"]').forEach((track) => {{
+    document.querySelectorAll('[data-testid="playback-progressbar"] [data-testid="progress-bar"]').forEach((track) => {{
       track.classList.add("sourcetify-progress-track");
-      const fill = track.querySelector('[data-testid="progress-bar-indicator"], .x-progressBar-fillColor, div > div');
+      const fill = track.querySelector('.ISEJ4fISQcRgNTF5dVAA, [data-testid="progress-bar-indicator"], .x-progressBar-fillColor');
       if (fill) fill.classList.add("sourcetify-progress-fill");
     }});
-    document.querySelectorAll('[data-testid="progress-bar-handle"]').forEach((h) => {{
+    document.querySelectorAll('[data-testid="playback-progressbar"] [data-testid="progress-bar-handle"]').forEach((h) => {{
       h.classList.add("sourcetify-progress-handle");
     }});
 
@@ -1892,77 +2008,22 @@ pub fn generate_extensions_js_with_plugins(
       cov.classList.add("sourcetify-npb-cover");
     }});
 
-    document.querySelectorAll('[data-testid="control-button-playpause"], [data-testid="play-button"], button[aria-label="Play"], button[aria-label="Pause"]').forEach((btn) => {{
+    document.querySelectorAll('[data-testid="control-button-playpause"], [data-testid="play-button"]').forEach((btn) => {{
       btn.classList.add("sourcetify-play-btn");
     }});
 
-    let profileBanner =
-      Array.from(document.querySelectorAll('[data-testid="entity-header"]')).find((el) =>
-        el.querySelector('[data-testid="user-image"], [data-testid="edit-image-button"]')
-      ) || document.querySelector('[data-testid="profile-header"]');
-    const profileAnchor =
-      document.querySelector('[data-testid="user-image"]') ||
-      document.querySelector('[data-testid="edit-image-button"]');
-    if (!profileBanner && profileAnchor) {{
-      let cur = profileAnchor.parentElement;
-      while (cur && cur !== document.body && cur.tagName !== "SECTION" && cur.tagName !== "MAIN") {{
-        const rect = cur.getBoundingClientRect();
-        if (rect.height > 480 || cur.querySelector('section, [data-testid="grid-container"]')) {{
-          break;
-        }}
-        if (rect.width >= 420 && rect.height >= 160) {{
-          profileBanner = cur;
-        }}
-        cur = cur.parentElement;
+    // Tag avatar wrappers (NOT <img>) so conic-gradient rings render reliably in Chromium.
+    document.querySelectorAll('[data-testid="user-widget-avatar"], [data-testid="user-image"]').forEach((el) => {{
+      if (el.tagName === "IMG") {{
+        if (el.parentElement) el.parentElement.classList.add("sourcetify-pfp-wrap");
+      }} else {{
+        el.classList.add("sourcetify-pfp-wrap");
       }}
-    }}
-    document.querySelectorAll(".sourcetify-profile-banner").forEach((el) => {{
-      if (el !== profileBanner) el.classList.remove("sourcetify-profile-banner");
     }});
-    const profilePage =
-      profileBanner && profileBanner.parentElement && profileBanner.parentElement !== document.body && profileBanner.parentElement.tagName !== "MAIN"
-        ? profileBanner.parentElement
-        : null;
-    document.querySelectorAll(".sourcetify-profile-page").forEach((el) => {{
-      if (el !== profilePage) el.classList.remove("sourcetify-profile-page");
-    }});
-    if (profileBanner) {{
-      profileBanner.classList.add("sourcetify-profile-banner");
-      Array.from(profileBanner.children).forEach((child) => {{
-        if (
-          child.classList.contains("contentSpacing") ||
-          child.classList.contains("MhpnBHXzzM8mn4zkWzg8") ||
-          child.matches('[data-testid="user-image"], [data-testid="edit-image-button"], h1') ||
-          child.querySelector('[data-testid="user-image"], [data-testid="edit-image-button"], h1')
-        ) {{
-          child.style.setProperty("position", "relative", "important");
-          child.style.setProperty("z-index", "2", "important");
-          return;
-        }}
-        child.style.setProperty("background", "transparent", "important");
-        child.style.setProperty("background-color", "transparent", "important");
-        child.style.setProperty("background-image", "none", "important");
-        child.style.setProperty("opacity", "0", "important");
-        child.style.setProperty("pointer-events", "none", "important");
-      }});
-    }}
-    if (profilePage) {{
-      profilePage.classList.add("sourcetify-profile-page");
-      profilePage.querySelectorAll(".IfBZ5VdI_2nwDMl4H6Yh, .r8bczAWCEgb9_L0iyIcc, .main-actionBarBackground-background").forEach((bgEl) => {{
-        bgEl.style.setProperty("background", "transparent", "important");
-        bgEl.style.setProperty("background-color", "transparent", "important");
-        bgEl.style.setProperty("background-image", "none", "important");
-      }});
-    }}
-
-    document.querySelectorAll('[data-testid="edit-image-button"].sourcetify-pfp-avatar').forEach((btn) => {{
-      btn.classList.remove("sourcetify-pfp-avatar");
-    }});
-    document.querySelectorAll('[data-testid="user-image"] > div.sourcetify-pfp-avatar').forEach((d) => {{
-      if (d.querySelector("img")) d.classList.remove("sourcetify-pfp-avatar");
-    }});
-    document.querySelectorAll('[data-testid="user-widget-avatar"], [data-testid="user-widget-link"] img, [data-testid="user-image"] img, .main-avatar-avatar').forEach((av) => {{
-      av.classList.add("sourcetify-pfp-avatar");
+    document.querySelectorAll('[data-testid="user-widget-link"] img').forEach((img) => {{
+      if (img.parentElement && !img.parentElement.classList.contains("sourcetify-pfp-wrap")) {{
+        img.parentElement.classList.add("sourcetify-pfp-wrap");
+      }}
     }});
   }};
 
@@ -1975,6 +2036,386 @@ pub fn generate_extensions_js_with_plugins(
     if (!title) return null;
     const artist = scope.querySelector('[data-testid="context-item-info-subtitles"]')?.textContent?.trim() || "";
     return {{ title, artist }};
+  }};
+
+  const getCurrentCoverImg = () =>
+    document.querySelector(
+      '[data-testid="now-playing-widget-v2"] img, [data-testid="now-playing-widget"] [data-testid="cover-art-image"], [data-testid="now-playing-bar"] [data-testid="cover-art-image"]'
+    );
+
+  // Real Play/Pause detection synced to body.sourcetify-is-paused
+  let lastPosText = "";
+  let lastPosChangeTs = 0;
+  let isCurrentlyPlaying = false;
+
+  const detectPlayingState = () => {{
+    const btn = document.querySelector('button[data-testid="control-button-playpause"]');
+    const posEl = document.querySelector('[data-testid="playback-position"]');
+    const posText = posEl ? posEl.textContent.trim() : "";
+    const now = performance.now();
+    if (posText && posText !== lastPosText) {{
+      lastPosText = posText;
+      lastPosChangeTs = now;
+    }}
+    let playing = false;
+    if (btn) {{
+      const label = (btn.getAttribute("aria-label") || "").toLowerCase();
+      if (label.includes("pause")) {{
+        playing = true;
+      }} else if (label.includes("play")) {{
+        playing = false;
+      }} else {{
+        playing = now - lastPosChangeTs < 1500;
+      }}
+    }} else {{
+      playing = now - lastPosChangeTs < 1500;
+    }}
+    isCurrentlyPlaying = playing;
+    if (document.body) {{
+      document.body.classList.toggle("sourcetify-is-paused", !playing);
+    }}
+    return playing;
+  }};
+
+  // Reactive 5-bar Spectrum EQ (WASAPI SSE + smooth organic fallback)
+  let eqLiveBands = null;
+  let eqLastDataTs = 0;
+  let eqCurrent = [0.16, 0.16, 0.16, 0.16, 0.16];
+  let eqSource = null;
+  let eqBackoffMs = 5000;
+  let eqReconnectTimer = null;
+  let eqRafStarted = false;
+
+  const connectEqBridge = () => {{
+    if (!{mini_eq} || !{eq_bridge} || typeof EventSource === "undefined") return;
+    if (eqSource) return;
+    try {{
+      const es = new EventSource(EQ_SSE_URL);
+      eqSource = es;
+      es.onopen = () => {{
+        eqBackoffMs = 5000;
+      }};
+      es.onmessage = (ev) => {{
+        try {{
+          const data = JSON.parse(ev.data);
+          if (Array.isArray(data.bands) && data.bands.length === 5) {{
+            eqLiveBands = data.bands.map((v) => Math.max(0.12, Math.min(1, Number(v) || 0.12)));
+            eqLastDataTs = performance.now();
+          }}
+        }} catch (_) {{}}
+      }};
+      es.onerror = () => {{
+        try {{ es.close(); }} catch (_) {{}}
+        eqSource = null;
+        if (eqReconnectTimer !== null) return;
+        eqReconnectTimer = window.setTimeout(() => {{
+          eqReconnectTimer = null;
+          eqBackoffMs = Math.min(30000, eqBackoffMs * 2);
+          connectEqBridge();
+        }}, eqBackoffMs);
+      }};
+    }} catch (_) {{
+      eqSource = null;
+    }}
+  }};
+
+  const startEqLoop = () => {{
+    if (eqRafStarted || !{mini_eq}) return;
+    eqRafStarted = true;
+    const tick = (t) => {{
+      const playing = detectPlayingState();
+      const eqEl = document.querySelector(".sourcetify-mini-eq");
+      if (eqEl) {{
+        eqEl.setAttribute("data-mode", playing ? "playing" : "paused");
+        const bars = eqEl.children;
+        const hasLive = eqLiveBands !== null && performance.now() - eqLastDataTs < 600;
+        const trackSeed = (getCurrentTrack()?.title || "s").length * 0.7;
+        for (let i = 0; i < 5; i++) {{
+          let target = 0.15;
+          if (playing) {{
+            if (hasLive) {{
+              target = eqLiveBands[i];
+            }} else if (!{reduced_motion}) {{
+              const p = t * 0.0042 + i * 1.15 + trackSeed;
+              const wave =
+                0.5 +
+                0.28 * Math.sin(p) +
+                0.18 * Math.sin(p * 1.73 + i * 0.6) +
+                0.12 * Math.cos(p * 2.41);
+              target = Math.max(0.18, Math.min(0.96, wave));
+            }} else {{
+              target = 0.48;
+            }}
+          }}
+          const lerp = target > eqCurrent[i] ? 0.42 : 0.16;
+          eqCurrent[i] += (target - eqCurrent[i]) * lerp;
+          if (bars[i]) {{
+            bars[i].style.transform = `scaleY(${{eqCurrent[i].toFixed(3)}})`;
+          }}
+        }}
+      }}
+      window.requestAnimationFrame(tick);
+    }};
+    window.requestAnimationFrame(tick);
+  }};
+
+  // Dynamic Album-Art Accent + Ambient Now-Playing Backdrop
+  let lastCoverSrc = "";
+  const rgbToHex = (r, g, b) =>
+    "#" + [r, g, b].map((x) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, "0")).join("");
+
+  const applyCoverEffects = () => {{
+    if (!{dynamic_accent} && !{ambient_np}) return;
+    const img = getCurrentCoverImg();
+    const src = img?.currentSrc || img?.src || "";
+    if (!src || src === lastCoverSrc) return;
+    lastCoverSrc = src;
+
+    if ({ambient_np} && /^https?:\/\//.test(src)) {{
+      const safe = src.replace(/"/g, "");
+      document.documentElement.style.setProperty("--sourcetify-cover-url", `url("${{safe}}")`);
+    }}
+
+    if ({dynamic_accent} && img.complete && img.naturalWidth > 0) {{
+      try {{
+        const c = document.createElement("canvas");
+        c.width = 16;
+        c.height = 16;
+        const ctx = c.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, 16, 16);
+        const data = ctx.getImageData(0, 0, 16, 16).data;
+        let bestR = 127, bestG = 227, bestB = 196, bestScore = -1;
+        for (let i = 0; i < data.length; i += 4) {{
+          const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
+          if (a < 200) continue;
+          const max = Math.max(r, g, b), min = Math.min(r, g, b);
+          const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+          if (lum < 0.18 || lum > 0.88) continue;
+          const sat = max === 0 ? 0 : (max - min) / max;
+          const score = sat * 1.6 + (1 - Math.abs(lum - 0.55));
+          if (score > bestScore) {{
+            bestScore = score;
+            bestR = r; bestG = g; bestB = b;
+          }}
+        }}
+        if (bestScore > 0) {{
+          // Boost luminance slightly for dark Spotify readability.
+          const lum = (0.2126 * bestR + 0.7152 * bestG + 0.0722 * bestB) / 255;
+          const boost = lum < 0.45 ? 0.55 / Math.max(lum, 0.12) : 1;
+          const r = Math.min(245, bestR * boost);
+          const g = Math.min(245, bestG * boost);
+          const b = Math.min(245, bestB * boost);
+          const accent = rgbToHex(r, g, b);
+          const hover = rgbToHex(r + (255 - r) * 0.18, g + (255 - g) * 0.18, b + (255 - b) * 0.18);
+          const onAccent = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 110 / 255 ? "#050505" : "#ffffff";
+          const root = document.documentElement.style;
+          root.setProperty("--sourcetify-accent", accent);
+          root.setProperty("--sourcetify-accent-hover", hover);
+          root.setProperty("--sourcetify-on-accent", onAccent);
+          root.setProperty("--text-bright-accent", accent);
+          root.setProperty("--essential-bright-accent", accent);
+          root.setProperty("--spice-button", accent);
+        }}
+      }} catch (_) {{
+        // Cross-origin canvas taint fallback: keep static theme accent safely.
+      }}
+    }}
+  }};
+
+  // Volume % & Fine Scroll Pill
+  let volWheelBound = false;
+  const readVolumePercent = (bar) => {{
+    const raw = getComputedStyle(bar).getPropertyValue("--progress-bar-transform").trim();
+    if (raw.endsWith("%")) {{
+      const n = parseFloat(raw);
+      if (!Number.isNaN(n)) return Math.round(Math.max(0, Math.min(100, n)));
+    }}
+    const fill = bar.querySelector('[data-testid="progress-bar-indicator"], .ISEJ4fISQcRgNTF5dVAA');
+    if (fill) {{
+      const m = fill.style.transform.match(/translateX\(([-0-9.]+)%\)/);
+      if (m) return Math.round(Math.max(0, Math.min(100, 100 + parseFloat(m[1]))));
+    }}
+    return null;
+  }};
+
+  const syncVolumePill = () => {{
+    if (!{volume_pill}) return;
+    const volBar = document.querySelector('[data-testid="volume-bar"]');
+    if (!volBar) return;
+    let pill = volBar.querySelector(".sourcetify-vol-pill");
+    if (!pill) {{
+      pill = document.createElement("span");
+      pill.className = "sourcetify-vol-pill";
+      pill.textContent = "—";
+      volBar.appendChild(pill);
+    }}
+    const pct = readVolumePercent(volBar);
+    if (pct !== null) pill.textContent = `${{pct}}%`;
+    if (!volWheelBound) {{
+      volWheelBound = true;
+      volBar.addEventListener(
+        "wheel",
+        (ev) => {{
+          const slider = volBar.querySelector('[data-testid="progress-bar"]');
+          if (!slider) return;
+          const rect = slider.getBoundingClientRect();
+          if (rect.width <= 0) return;
+          ev.preventDefault();
+          const cur = readVolumePercent(volBar) ?? 50;
+          const delta = ev.deltaY < 0 ? 4 : -4;
+          const next = Math.max(0, Math.min(100, cur + delta));
+          const clientX = rect.left + (rect.width * next) / 100;
+          const clientY = rect.top + rect.height / 2;
+          slider.dispatchEvent(new MouseEvent("mousedown", {{ bubbles: true, clientX, clientY }}));
+          slider.dispatchEvent(new MouseEvent("mouseup", {{ bubbles: true, clientX, clientY }}));
+          pill.textContent = `${{next}}%`;
+        }},
+        {{ passive: false }}
+      );
+    }}
+  }};
+
+  // Player Sleep Timer
+  let sleepEndsAt = null;
+  let sleepEndOfTrack = false;
+  let sleepTrackTitle = "";
+  let sleepTimerInterval = null;
+  let sleepMenuEl = null;
+
+  const closeSleepMenu = () => {{
+    if (sleepMenuEl) {{
+      sleepMenuEl.remove();
+      sleepMenuEl = null;
+    }}
+  }};
+
+  const pauseSpotifyNow = () => {{
+    if (detectPlayingState()) {{
+      const btn = document.querySelector('button[data-testid="control-button-playpause"]');
+      if (btn) btn.click();
+    }}
+  }};
+
+  const updateSleepUi = () => {{
+    const btn = document.querySelector(".sourcetify-sleep-btn");
+    if (!btn) return;
+    if (sleepEndOfTrack) {{
+      btn.setAttribute("data-active", "true");
+      btn.textContent = "⏱ Track";
+    }} else if (sleepEndsAt !== null) {{
+      const rem = Math.max(0, Math.ceil((sleepEndsAt - Date.now()) / 1000));
+      const m = Math.floor(rem / 60);
+      const s = rem % 60;
+      btn.setAttribute("data-active", "true");
+      btn.textContent = `⏱ ${{m}}:${{String(s).padStart(2, "0")}}`;
+    }} else {{
+      btn.setAttribute("data-active", "false");
+      btn.textContent = "⏱";
+    }}
+  }};
+
+  const ensureSleepLoop = () => {{
+    if (sleepTimerInterval !== null || !{sleep_timer}) return;
+    sleepTimerInterval = window.setInterval(() => {{
+      if (sleepEndOfTrack) {{
+        const title = getCurrentTrack()?.title || "";
+        if (sleepTrackTitle && title && title !== sleepTrackTitle) {{
+          sleepEndOfTrack = false;
+          sleepTrackTitle = "";
+          pauseSpotifyNow();
+          showToast("Sleep timer paused playback (end of track)");
+        }}
+      }} else if (sleepEndsAt !== null && Date.now() >= sleepEndsAt) {{
+        sleepEndsAt = null;
+        pauseSpotifyNow();
+        showToast("Sleep timer paused playback");
+      }}
+      updateSleepUi();
+    }}, 1000);
+  }};
+
+  const mountSleepTimer = () => {{
+    if (!{sleep_timer}) return;
+    const host =
+      document.querySelector('[data-testid="volume-bar"]')?.parentElement ||
+      document.querySelector('[data-testid="now-playing-bar"]');
+    if (!host || host.querySelector(".sourcetify-sleep-wrap")) return;
+    const wrap = document.createElement("div");
+    wrap.className = "sourcetify-sleep-wrap";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "sourcetify-sleep-btn";
+    btn.title = "Sourcetify Sleep Timer";
+    btn.textContent = "⏱";
+    btn.addEventListener("click", (ev) => {{
+      ev.stopPropagation();
+      if (sleepMenuEl) {{
+        closeSleepMenu();
+        return;
+      }}
+      const menu = document.createElement("div");
+      menu.className = "sourcetify-sleep-menu";
+      const opts = [
+        ["15 min", () => {{ sleepEndsAt = Date.now() + 15 * 60000; sleepEndOfTrack = false; showToast("Sleep timer: 15 min"); }}],
+        ["30 min", () => {{ sleepEndsAt = Date.now() + 30 * 60000; sleepEndOfTrack = false; showToast("Sleep timer: 30 min"); }}],
+        ["45 min", () => {{ sleepEndsAt = Date.now() + 45 * 60000; sleepEndOfTrack = false; showToast("Sleep timer: 45 min"); }}],
+        ["60 min", () => {{ sleepEndsAt = Date.now() + 60 * 60000; sleepEndOfTrack = false; showToast("Sleep timer: 60 min"); }}],
+        ["End of track", () => {{ sleepEndsAt = null; sleepEndOfTrack = true; sleepTrackTitle = getCurrentTrack()?.title || ""; showToast("Sleep timer: End of track"); }}],
+        ["Turn off", () => {{ sleepEndsAt = null; sleepEndOfTrack = false; sleepTrackTitle = ""; showToast("Sleep timer off"); }}],
+      ];
+      for (const [label, fn] of opts) {{
+        const item = document.createElement("button");
+        item.type = "button";
+        item.textContent = label;
+        item.addEventListener("click", () => {{
+          fn();
+          updateSleepUi();
+          closeSleepMenu();
+        }});
+        menu.appendChild(item);
+      }}
+      const r = btn.getBoundingClientRect();
+      menu.style.right = `${{Math.max(12, window.innerWidth - r.right)}}px`;
+      menu.style.bottom = `${{Math.max(76, window.innerHeight - r.top + 8)}}px`;
+      document.body.appendChild(menu);
+      sleepMenuEl = menu;
+      const onDocClick = () => {{
+        closeSleepMenu();
+        document.removeEventListener("click", onDocClick);
+      }};
+      window.setTimeout(() => document.addEventListener("click", onDocClick), 0);
+    }});
+    wrap.appendChild(btn);
+    host.appendChild(wrap);
+    ensureSleepLoop();
+    updateSleepUi();
+  }};
+
+  // Copy Lyrics button (when lyrics view is visible)
+  const syncLyricsCopyBtn = () => {{
+    if (!{lyrics_copy}) return;
+    const lyrics = document.querySelectorAll('[data-testid="fullscreen-lyric"]');
+    const existing = document.querySelector(".sourcetify-copy-lyrics-btn");
+    if (lyrics.length === 0) {{
+      if (existing) existing.remove();
+      return;
+    }}
+    if (existing) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "sourcetify-copy-lyrics-btn";
+    btn.textContent = "Copy Lyrics";
+    btn.addEventListener("click", () => {{
+      const text = Array.from(document.querySelectorAll('[data-testid="fullscreen-lyric"]'))
+        .map((n) => (n.textContent || "").trim())
+        .filter(Boolean)
+        .join("\n");
+      if (text && navigator.clipboard?.writeText) {{
+        navigator.clipboard.writeText(text).then(() => showToast("Lyrics copied")).catch(() => {{}});
+      }}
+    }});
+    document.body.appendChild(btn);
   }};
 
   const injectCss = (id, css) => {{
@@ -2044,11 +2485,12 @@ pub fn generate_extensions_js_with_plugins(
   }};
 
   const sdk = Object.freeze({{
-    version: "0.5.2",
+    version: {version_json},
     themeId: meta.themeId,
     config: meta,
     onDomChange,
     getCurrentTrack,
+    isPlaying: () => isCurrentlyPlaying,
     addPlayerWidget,
     injectCss,
     showToast
@@ -2059,6 +2501,11 @@ pub fn generate_extensions_js_with_plugins(
   const ensureDomHooks = () => {{
     ensureRuntimeStyle();
     tagSpotifyDom();
+    detectPlayingState();
+    applyCoverEffects();
+    syncVolumePill();
+    mountSleepTimer();
+    syncLyricsCopyBtn();
 
     if ({clean_bloat}) {{
       const selectors = [
@@ -2092,9 +2539,12 @@ pub fn generate_extensions_js_with_plugins(
         const eq = document.createElement("div");
         eq.className = "sourcetify-mini-eq";
         eq.setAttribute("aria-hidden", "true");
-        eq.innerHTML = "<span></span><span></span><span></span><span></span>";
+        eq.setAttribute("data-mode", isCurrentlyPlaying ? "playing" : "paused");
+        eq.innerHTML = "<span></span><span></span><span></span><span></span><span></span>";
         widget.appendChild(eq);
       }}
+      connectEqBridge();
+      startEqLoop();
     }}
 
     domCallbacks.forEach((cb) => {{
@@ -2136,8 +2586,8 @@ pub fn generate_extensions_js_with_plugins(
         target.tagName === "TEXTAREA" ||
         target.isContentEditable);
 
-    if ({power_shortcuts}) {{
-      if (!isInput && ev.key === "/" && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {{
+    if ({power_shortcuts} && !isInput) {{
+      if (ev.key === "/" && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {{
         const searchBtn = document.querySelector('a[href="/search"], button[aria-label*="Search"]');
         if (searchBtn) {{
           ev.preventDefault();
@@ -2150,7 +2600,14 @@ pub fn generate_extensions_js_with_plugins(
       }}
     }}
 
-    if ({copy_track} && (ev.ctrlKey || ev.metaKey) && ev.shiftKey && ev.key.toLowerCase() === "c") {{
+    if (
+      {copy_track} &&
+      !isInput &&
+      (ev.ctrlKey || ev.metaKey) &&
+      ev.shiftKey &&
+      ev.key.toLowerCase() === "c" &&
+      !(window.getSelection && window.getSelection().toString())
+    ) {{
       const current = getCurrentTrack();
       if (current && navigator.clipboard?.writeText) {{
         ev.preventDefault();
@@ -2160,21 +2617,26 @@ pub fn generate_extensions_js_with_plugins(
     }}
 
     if ({immersive_fs} && ev.key === "F11") {{
+      ev.preventDefault();
       document.documentElement.classList.toggle("sourcetify-cinema-mode");
     }}
   }});
-{plugin_blocks}
 }})();
-"#,
+"##,
+        version = version,
+        version_json = version_json,
         runtime_css_json = runtime_css_json,
-        theme = config.theme_id,
-        motion = config.motion_profile,
-        play_bar = config.player_bar_style,
-        button_style = config.button_style,
-        banner = config.profile_banner_preset,
-        pfp = config.pfp_frame_style,
+        theme_json = theme_json,
+        motion_json = motion_json,
+        play_bar_json = play_bar_json,
+        button_style_json = button_style_json,
+        pfp_json = pfp_json,
+        font_json = font_json,
+        density_json = density_json,
         exts_json = exts_json,
         user_exts_json = user_exts_json,
+        eq_bridge = eq_bridge,
+        reduced_motion = reduced_motion,
         dev_tools = dev_tools,
         clean_bloat = clean_bloat,
         power_shortcuts = power_shortcuts,
@@ -2182,7 +2644,11 @@ pub fn generate_extensions_js_with_plugins(
         copy_track = copy_track,
         hide_podcasts = hide_podcasts,
         immersive_fs = immersive_fs,
-        plugin_blocks = plugin_blocks,
+        dynamic_accent = dynamic_accent,
+        ambient_np = ambient_np,
+        volume_pill = volume_pill,
+        sleep_timer = sleep_timer,
+        lyrics_copy = lyrics_copy,
     )
 }
 
@@ -2191,7 +2657,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn generates_encore_theme_css_for_all_14_themes_and_custom_css() {
+    fn generates_encore_theme_css_for_all_14_themes_and_custom_theme() {
         assert_eq!(ALL_THEMES.len(), 14);
         for theme in ALL_THEMES {
             let css = generate_theme_css(theme.id, ".custom-marker { opacity: 0.99; }");
@@ -2199,6 +2665,7 @@ mod tests {
             assert!(css.contains(".encore-dark-theme"));
             assert!(css.contains(".encore-bright-accent-set"));
             assert!(css.contains("--background-base:"));
+            assert!(css.contains("[data-testid=\"entity-header\"]"));
             assert!(css.contains(".custom-marker { opacity: 0.99; }"));
             if theme.is_light {
                 assert!(css.contains("color-scheme: light;"));
@@ -2206,74 +2673,67 @@ mod tests {
                 assert!(css.contains("color-scheme: dark;"));
             }
         }
+
+        let palette = CustomThemePalette {
+            name: "My Custom".into(),
+            canvas: "#101018".into(),
+            sidebar: "#090910".into(),
+            surface: "#161622".into(),
+            raised: "#222234".into(),
+            text: "#ffffff".into(),
+            subtext: "#b4b4c4".into(),
+            accent: "#facc15".into(),
+            border: "rgba(255, 255, 255, 0.10)".into(),
+            is_light: false,
+        };
+        let custom_css = generate_theme_css_with_custom("custom", Some(&palette), "");
+        assert!(custom_css.contains("#101018"));
+        assert!(custom_css.contains("#facc15"));
+        // High-luminance yellow accent gets dark on-accent text.
+        assert!(custom_css.contains("--sourcetify-on-accent: #050505;"));
     }
 
     #[test]
-    fn generates_customization_css_for_all_presets_and_sanitizes_banner_urls() {
-        assert_eq!(ALL_EXTENSIONS.len(), 14);
-        assert_eq!(ALL_PLAYER_BAR_STYLES.len(), 12);
-        assert_eq!(ALL_BUTTON_STYLES.len(), 7);
-        assert_eq!(ALL_PROFILE_BANNERS.len(), 10);
-        assert_eq!(ALL_PFP_FRAMES.len(), 10);
-
-        assert_eq!(
-            sanitize_banner_url(Some("  https://cdn.example.com/banner.webp  ")),
-            Some("https://cdn.example.com/banner.webp".to_string())
-        );
-        for bad in [
-            "",
-            "http://insecure.example.com/a.png",
-            "javascript:alert(1)",
-            "data:image/png;base64,AAAA",
-            "https://example.com/a.png\"); body{display:none;}",
-            "https://example.com/a.png' onerror='",
-            "https://example.com/space here.png",
-            "https:///missing-host.png",
-        ] {
-            assert_eq!(
-                sanitize_banner_url(Some(bad)),
-                None,
-                "unsafe banner URL must be rejected: {bad:?}"
-            );
-        }
+    fn generates_curated_customization_css_for_all_presets() {
+        assert_eq!(ALL_EXTENSIONS.len(), 18);
+        assert_eq!(ALL_PLAYER_BAR_STYLES.len(), 8);
+        assert_eq!(ALL_BUTTON_STYLES.len(), 5);
+        assert_eq!(ALL_PFP_FRAMES.len(), 6);
+        assert_eq!(ALL_FONT_FAMILIES.len(), 6);
+        assert_eq!(ALL_DENSITIES.len(), 3);
 
         for bar in ALL_PLAYER_BAR_STYLES {
             for btn in ALL_BUTTON_STYLES {
-                for banner in ALL_PROFILE_BANNERS {
-                    for pfp in ALL_PFP_FRAMES {
-                        let cfg = PatcherConfig {
-                            player_bar_style: bar.id.to_string(),
-                            button_style: btn.id.to_string(),
-                            profile_banner_preset: banner.id.to_string(),
-                            pfp_frame_style: pfp.id.to_string(),
-                            enabled_extensions: ALL_EXTENSIONS
-                                .iter()
-                                .map(|e| e.id.to_string())
-                                .collect(),
-                            ..PatcherConfig::default()
-                        };
-                        let custom_css = generate_customization_css(&cfg);
-                        assert!(custom_css.contains("@keyframes sourcetify-neon-pulse"));
-                        assert!(custom_css.contains("@keyframes sourcetify-saber-hum"));
-                        assert!(custom_css.contains("animated-cover-glow"));
-                        assert!(custom_css.contains("mini-eq-visualizer"));
-                        assert!(custom_css.contains("immersive-fullscreen"));
-                    }
+                for pfp in ALL_PFP_FRAMES {
+                    let cfg = PatcherConfig {
+                        player_bar_style: bar.id.to_string(),
+                        button_style: btn.id.to_string(),
+                        pfp_frame_style: pfp.id.to_string(),
+                        font_family: "inter".to_string(),
+                        tracklist_density: "compact".to_string(),
+                        enabled_extensions: ALL_EXTENSIONS
+                            .iter()
+                            .map(|e| e.id.to_string())
+                            .collect(),
+                        ..PatcherConfig::default()
+                    };
+                    let custom_css = generate_customization_css(&cfg);
+                    assert!(custom_css.contains("@property --sourcetify-angle"));
+                    assert!(custom_css.contains("animated-cover-glow"));
+                    assert!(custom_css.contains("mini-eq-visualizer"));
+                    assert!(custom_css.contains("ambient-now-playing"));
+                    assert!(custom_css.contains("volume-percent-scroll"));
+                    assert!(custom_css.contains("sleep-timer"));
+                    assert!(custom_css.contains("height: 40px !important;"));
+                    assert!(!custom_css.contains("profile-banner"));
+                    assert!(!custom_css.contains("[data-testid=\"progress-bar\"] > div > div"));
                 }
             }
         }
-
-        let embedded_cfg = PatcherConfig::default();
-        let with_embedded = generate_customization_css_with_banner(
-            &embedded_cfg,
-            Some("/sourcetify/custom-banner.png"),
-        );
-        assert!(with_embedded.contains("url(\"/sourcetify/custom-banner.png\")"));
-        assert!(with_embedded.contains(".sourcetify-profile-banner"));
     }
 
     #[test]
-    fn generates_perf_css_and_extensions_js_for_v040() {
+    fn generates_perf_css_and_extensions_js_with_reactive_eq() {
         let exts: Vec<String> = ALL_EXTENSIONS.iter().map(|e| e.id.to_string()).collect();
         let perf = generate_perf_css(&exts, "snappy-120hz", false);
         assert!(perf.contains("backdrop-filter: none !important;"));
@@ -2282,30 +2742,21 @@ mod tests {
         assert!(perf.contains("compact-sidebar"));
         assert!(perf.contains("lyrics-focus"));
 
-        let instant = generate_perf_css(&exts, "instant", false);
-        assert!(instant.contains("animation-duration: 0.001ms !important;"));
-
         let cfg = PatcherConfig {
             enabled_extensions: exts,
             ..PatcherConfig::default()
         };
         let js = generate_extensions_js(&cfg);
-        assert!(js.contains("version: \"0.5.2\""));
-        assert!(js.contains("window.__sourcetifyApi"));
-        assert!(js.contains("window.Sourcetify = sdk"));
-        assert!(js.contains("addPlayerWidget"));
-        assert!(js.contains("getCurrentTrack"));
-        assert!(js.contains("injectCss"));
-        assert!(js.contains("showToast"));
-        assert!(js.contains("sourcetify-runtime-override"));
-        assert!(js.contains("sourcetify-npb"));
-        assert!(js.contains("sourcetify-play-btn"));
-        assert!(js.contains("sourcetify-profile-banner"));
-        assert!(js.contains("sourcetify-pfp-avatar"));
-        assert!(js.contains("sourcetify-mini-eq"));
-        assert!(js.contains("sourcetify-cinema-mode"));
-        assert!(js.contains("navigator.clipboard?.writeText"));
-        assert!(js.contains("window.history.back()"));
+        assert!(js.contains(&format!("version: \"{}\"", env!("CARGO_PKG_VERSION"))));
+        assert!(js.contains("http://127.0.0.1:42913/eq"));
+        assert!(js.contains("EventSource"));
+        assert!(js.contains("sourcetify-is-paused"));
+        assert!(js.contains("sourcetify-pfp-wrap"));
+        assert!(js.contains("sourcetify-vol-pill"));
+        assert!(js.contains("sourcetify-sleep-btn"));
+        assert!(js.contains("sourcetify-copy-lyrics-btn"));
+        assert!(!js.contains("sourcetify-profile-banner"));
+        assert!(!js.contains("button[data-testid=\"play-button\"] > span"));
 
         let plugin = UserExtensionInfo {
             id: "hello-plugin".into(),
@@ -2318,34 +2769,31 @@ mod tests {
             css_code: ".hello-plugin { color: red; }".into(),
             folder_path: "/tmp/hello-plugin".into(),
         };
-        let plugin_js = generate_extensions_js_with_plugins(&cfg, None, &[plugin]);
+        let plugin_js = generate_user_plugin_js(&plugin);
         assert!(plugin_js.contains("const __pluginId = \"hello-plugin\";"));
         assert!(plugin_js.contains("Sourcetify.showToast('Hello');"));
-        assert!(plugin_js.contains(".hello-plugin { color: red; }"));
-        assert!(plugin_js.contains("catch (err)"));
     }
 
     #[test]
-    fn profile_banner_tagger_excludes_full_section_and_tall_containers() {
-        let js = generate_extensions_js(&PatcherConfig::default());
-        assert!(js.contains("cur.tagName !== \"SECTION\""));
-        assert!(js.contains("rect.height > 480"));
-        assert!(js.contains("grid-container"));
-        assert!(js.contains("[data-testid=\"entity-header\"]"));
-        assert!(js.contains("sourcetify-profile-page"));
-        assert!(js.contains("IfBZ5VdI_2nwDMl4H6Yh"));
-        assert!(!js.contains("closest('section"));
-        assert!(!js.contains("[data-testid=\"edit-image-button\"], .main-avatar-avatar"));
+    fn protects_entity_header_play_buttons_and_scopes_seekbar_glow() {
+        let theme_css = generate_theme_css("amoled-pitch", "");
+        assert!(!theme_css.contains("button[data-testid=\"play-button\"] > span"));
+        assert!(!theme_css.contains("button[data-testid=\"play-button\"],"));
+        assert!(theme_css.contains("[data-testid=\"entity-header\"]"));
+        assert!(theme_css.contains("button-primary__focus"));
 
-        let css = generate_customization_css_with_banner(
-            &PatcherConfig::default(),
-            Some("/sourcetify/custom-banner.png"),
-        );
-        assert!(css.contains("overflow: hidden !important;"));
-        assert!(css.contains("var(--spice-main, #000000)"));
-        assert!(css.contains(".uP1rcUSIWCFaOZaoH0ZG"));
-        assert!(css.contains(".IfBZ5VdI_2nwDMl4H6Yh"));
-        assert!(css.contains("[data-testid=\"user-image\"]"));
-        assert!(!css.contains(".main-userWidget-box"));
+        for bar in ["neon-pulse", "lightsaber-jedi", "lightsaber-sith"] {
+            let cfg = PatcherConfig {
+                player_bar_style: bar.to_string(),
+                button_style: "outline-editorial".to_string(),
+                ..PatcherConfig::default()
+            };
+            let css = generate_customization_css(&cfg);
+            assert!(css.contains("[data-testid=\"playback-progressbar\"]"));
+            assert!(css.contains(".ISEJ4fISQcRgNTF5dVAA"));
+            assert!(!css.contains("[data-testid=\"progress-bar\"] > div > div"));
+            assert!(!css.contains("drop-shadow("));
+            assert!(css.contains("button-primary__inner"));
+        }
     }
 }

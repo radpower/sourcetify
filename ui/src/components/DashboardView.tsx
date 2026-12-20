@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import {
   AlertTriangle,
@@ -29,6 +29,7 @@ import {
 export interface DashboardViewProps {
   state: SystemState;
   isBusy: boolean;
+  busyAction?: "idle" | "patching" | "restoring" | "detecting" | "path";
   hasPendingChanges: boolean;
   onApplyPatch: () => void;
   onRestoreStock: () => void;
@@ -58,6 +59,7 @@ function shortenHash(hash: string | null | undefined): string {
 export function DashboardView({
   state,
   isBusy,
+  busyAction = isBusy ? "patching" : "idle",
   hasPendingChanges,
   onApplyPatch,
   onRestoreStock,
@@ -75,6 +77,10 @@ export function DashboardView({
   const [customPathDraft, setCustomPathDraft] = useState(
     config.custom_spotify_path ?? "",
   );
+
+  useEffect(() => {
+    setCustomPathDraft(config.custom_spotify_path ?? "");
+  }, [config.custom_spotify_path]);
 
   const isOfficialFound = detection.status === "FoundOfficial";
   const isMsStore = detection.status === "MicrosoftStoreUnsupported";
@@ -137,7 +143,8 @@ export function DashboardView({
   })();
 
   const primaryCtaLabel = (() => {
-    if (isBusy) return "Applying Changes...";
+    if (busyAction === "patching") return "Applying Changes...";
+    if (busyAction === "restoring") return "Restoring Stock...";
     if (needsRepatch) return "Re-Patch Spotify";
     if (isPatched && hasPendingChanges) return "Apply Pending Changes";
     if (isPatched) return "Re-Apply Patch";
@@ -234,7 +241,7 @@ export function DashboardView({
                 }}
               >
                 <RefreshCw
-                  className={`h-3.5 w-3.5 ${isBusy ? "animate-spin" : ""}`}
+                  className={`h-3.5 w-3.5 ${busyAction === "detecting" ? "animate-spin" : ""}`}
                 />
                 Re-Detect
               </button>
@@ -468,7 +475,7 @@ export function DashboardView({
               </motion.button>
             )}
 
-            {(isPatched || needsRepatch || backup !== null) && (
+            {isOfficialFound && (isPatched || needsRepatch || backup !== null) && (
               <motion.button
                 type="button"
                 whileTap={reducedMotion ? undefined : { scale: 0.98 }}

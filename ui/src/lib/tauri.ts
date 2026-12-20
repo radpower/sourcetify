@@ -21,6 +21,19 @@ export interface SpotifyDetection {
   store_package_path: string | null;
 }
 
+export interface CustomThemePalette {
+  name: string;
+  canvas: string;
+  sidebar: string;
+  surface: string;
+  raised: string;
+  text: string;
+  subtext: string;
+  accent: string;
+  border: string;
+  is_light: boolean;
+}
+
 export interface PatcherConfig {
   theme_id: string;
   sync_studio_theme: boolean;
@@ -35,9 +48,33 @@ export interface PatcherConfig {
   reduced_motion: boolean;
   player_bar_style: string;
   button_style: string;
-  profile_banner_preset: string;
-  profile_banner_url: string | null;
   pfp_frame_style: string;
+  font_family: string;
+  tracklist_density: string;
+  custom_theme: CustomThemePalette | null;
+  minimize_to_tray: boolean;
+  audio_eq_bridge: boolean;
+}
+
+export interface SavedProfile {
+  id: string;
+  name: string;
+  created_at_epoch_secs: number;
+  config: PatcherConfig;
+}
+
+export interface PluginDiagnostic {
+  severity: "info" | "warning" | "error" | string;
+  code: string;
+  message: string;
+}
+
+export interface AudioBridgeStatus {
+  enabled: boolean;
+  running: boolean;
+  port: number;
+  connected_clients: number;
+  capturing: boolean;
 }
 
 export interface BackupManifest {
@@ -83,8 +120,9 @@ export interface CatalogSnapshot {
   motion_profiles: MotionProfileMeta[];
   player_bar_styles: ElementStyleMeta[];
   button_styles: ElementStyleMeta[];
-  profile_banners: ElementStyleMeta[];
   pfp_frames: ElementStyleMeta[];
+  font_families: ElementStyleMeta[];
+  densities: ElementStyleMeta[];
 }
 
 export interface UserExtensionInfo {
@@ -117,6 +155,7 @@ export interface SystemState {
   backup: BackupManifest | null;
   catalog: CatalogSnapshot;
   user_extensions: UserExtensionInfo[];
+  plugin_diagnostics: Record<string, PluginDiagnostic[]>;
 }
 
 export interface PatchResult {
@@ -125,6 +164,7 @@ export interface PatchResult {
   patched_sha256: string;
   developer_mode_enabled: boolean;
   spotify_restarted?: boolean;
+  warnings?: string[];
 }
 
 export interface UpdateInfo {
@@ -214,9 +254,12 @@ let mockState: SystemState = {
     reduced_motion: false,
     player_bar_style: "neon-pulse",
     button_style: "squircle-sharp",
-    profile_banner_preset: "emerald-aurora",
-    profile_banner_url: null,
     pfp_frame_style: "emerald-ring",
+    font_family: "stock",
+    tracklist_density: "default",
+    custom_theme: null,
+    minimize_to_tray: true,
+    audio_eq_bridge: true,
   },
   detection: {
     status: "FoundOfficial",
@@ -233,6 +276,7 @@ let mockState: SystemState = {
   },
   backup: null,
   user_extensions: [],
+  plugin_diagnostics: {},
   catalog: {
     themes: [
       {
@@ -383,7 +427,7 @@ let mockState: SystemState = {
         name: "Power Keyboard Shortcuts",
         category: "Power Tools",
         description:
-          "Adds fast keyboard chords inside Spotify (J/K track jumps, / instant search focus, G+L liked songs).",
+          "Adds / quick-search focus and Alt+Left/Right history shortcuts inside Spotify Desktop.",
         impact_badge: "Zero-Mouse Nav",
       },
       {
@@ -453,10 +497,42 @@ let mockState: SystemState = {
       {
         id: "immersive-fullscreen",
         name: "Cinema Now-Playing Mode (F11)",
-        category: "Visual 120Hz",
+        category: "Player & FX",
         description:
           "Adds a distraction-free F11 cinema toggle emphasizing artwork, title, and playback bar.",
-        impact_badge: "Cinema View",
+        impact_badge: "Low Overhead",
+      },
+      {
+        id: "dynamic-cover-accent",
+        name: "Dynamic Album-Art Accent",
+        category: "Player & FX",
+        description:
+          "Extracts the dominant vibrant color from the current cover art and updates accent controls smoothly.",
+        impact_badge: "Low Overhead",
+      },
+      {
+        id: "ambient-now-playing",
+        name: "Ambient Now-Playing Panel",
+        category: "Visual 120Hz",
+        description:
+          "Projects a soft blurred backdrop of the current cover strictly inside the right Now Playing panel.",
+        impact_badge: "Low Overhead",
+      },
+      {
+        id: "volume-percent-scroll",
+        name: "Volume % & Fine Scroll",
+        category: "Power Tools",
+        description:
+          "Displays a crisp tabular percentage beside the volume slider with smooth wheel control on hover.",
+        impact_badge: "Zero Overhead",
+      },
+      {
+        id: "sleep-timer",
+        name: "Player Sleep Timer",
+        category: "Power Tools",
+        description:
+          "Adds a clean sleep timer button in the player bar (15/30/45/60m or end of current track).",
+        impact_badge: "Zero Overhead",
       },
     ],
     motion_profiles: [
@@ -479,82 +555,58 @@ let mockState: SystemState = {
     player_bar_styles: [
       {
         id: "stock",
-        name: "Stock Spotify",
-        description: "Clean theme-colored playback bar without extra motion",
+        name: "Stock Clean",
+        description: "Theme-matched player deck with zero extra keyframe motion",
         badge: "Minimal",
       },
       {
         id: "neon-pulse",
-        name: "Neon Pulse",
-        description: "Pulsing accent progress rail with glowing hover thumb",
-        badge: "Popular",
+        name: "Ambient Glow",
+        description:
+          "Restrained breathing accent glow strictly along the played portion of the seekbar",
+        badge: "Default",
       },
       {
         id: "spectrum-eq",
-        name: "Spectrum EQ",
-        description: "Animated 5-bar equalizer pill synced to playing state",
-        badge: "Animated",
+        name: "Audio Spectrum",
+        description:
+          "Live 5-bar music-reactive spectrum pill driven by Windows WASAPI loopback",
+        badge: "Reactive",
       },
       {
         id: "aurora-sweep",
-        name: "Aurora Sweep",
-        description: "Flowing multi-stop gradient sweep across the bar top edge",
-        badge: "GPU Gradient",
+        name: "Aurora Silk",
+        description:
+          "Ultra-subtle low-opacity gradient wash drifting slowly across the player deck",
+        badge: "Ambient",
       },
       {
         id: "vinyl-spin",
-        name: "Vinyl Spin",
-        description: "Circular Now Playing cover art with smooth 120Hz spin",
-        badge: "Classic",
+        name: "Turntable Vinyl",
+        description:
+          "Circular album cover with smooth rotation that pauses cleanly on track pause",
+        badge: "Motion",
       },
       {
         id: "glass-pill",
-        name: "Floating Glass Pill",
+        name: "Floating Dock",
         description:
-          "Detached rounded capsule bar floating cleanly above the bottom edge",
-        badge: "Floating",
+          "Elevated rounded inner player deck with hairline border (Grid-safe, zero clipping)",
+        badge: "Studio",
       },
       {
         id: "lightsaber-jedi",
-        name: "Lightsaber Jedi",
+        name: "Kyber Emerald",
         description:
-          "Glowing emerald-kyber plasma seek blade with metallic hilt handle",
-        badge: "Star Wars",
+          "Crisp emerald-white plasma seekbar blade scoped strictly to played progress",
+        badge: "Blade",
       },
       {
         id: "lightsaber-sith",
-        name: "Lightsaber Sith",
+        name: "Kyber Crimson",
         description:
-          "Crackling crimson-kyber Sith blade seek rail with obsidian hilt grip",
-        badge: "Star Wars",
-      },
-      {
-        id: "hyperspace-jump",
-        name: "Hyperspace Jump",
-        description:
-          "Starfield streak acceleration across the bottom player deck",
-        badge: "Star Wars",
-      },
-      {
-        id: "cyberpunk-glitch",
-        name: "Cyberpunk Glitch",
-        description:
-          "Night City neon cyan/magenta scanline pulse and cyber seek rail",
-        badge: "Cyberpunk",
-      },
-      {
-        id: "synthwave-outrun",
-        name: "Synthwave Outrun",
-        description:
-          "80s sunset magenta-to-cyan horizon gradient along the player bar",
-        badge: "Outrun",
-      },
-      {
-        id: "arcade-8bit",
-        name: "Arcade 8-Bit",
-        description:
-          "Crisp segmented pixel-step progress bar and chiptune border trim",
-        badge: "Retro",
+          "Restrained crimson plasma seekbar blade scoped strictly to played progress",
+        badge: "Blade",
       },
     ],
     button_styles: [
@@ -569,7 +621,7 @@ let mockState: SystemState = {
         id: "pill-glow",
         name: "Pill Glow",
         description:
-          "Full-pill action buttons with vibrant accent bloom on hover",
+          "Full-pill action buttons with subtle accent bloom on hover",
         badge: "Glow",
       },
       {
@@ -583,100 +635,15 @@ let mockState: SystemState = {
         id: "outline-editorial",
         name: "Outline Editorial",
         description:
-          "Crisp 1px bordered monochrome buttons that invert cleanly on hover",
+          "Crisp 1px bordered buttons that invert cleanly on hover",
         badge: "Editorial",
       },
       {
         id: "tactile-3d",
-        name: "Tactile 3D Press",
+        name: "Tactile Press",
         description:
-          "Crisp bottom lip shadow with physical spring depress feedback",
+          "Grounded bottom lip elevation with crisp spring depress feedback",
         badge: "Tactile",
-      },
-      {
-        id: "cyber-chamfer",
-        name: "Cyber Chamfer",
-        description:
-          "45-degree chamfered futuristic polygon corners with neon rim",
-        badge: "Cyberpunk",
-      },
-      {
-        id: "retro-arcade",
-        name: "Retro Arcade",
-        description:
-          "Sharp 0px pixel-bevel buttons with hard drop-shadow click feedback",
-        badge: "Retro",
-      },
-    ],
-    profile_banners: [
-      {
-        id: "none",
-        name: "None (Clean)",
-        description:
-          "Use standard solid surface behind profile and library headers",
-        badge: "Minimal",
-      },
-      {
-        id: "emerald-aurora",
-        name: "Emerald Aurora",
-        description:
-          "Rich obsidian-to-emerald radial aurora sweep for profile & user headers",
-        badge: "Default",
-      },
-      {
-        id: "cyber-grid",
-        name: "Cyber Grid",
-        description:
-          "Precision architectural grid overlay with subtle mint horizon glow",
-        badge: "Grid",
-      },
-      {
-        id: "midnight-cosmos",
-        name: "Midnight Cosmos",
-        description:
-          "Deep indigo-violet nebula wash with crisp starlight contrast",
-        badge: "Cosmos",
-      },
-      {
-        id: "sunset-horizon",
-        name: "Sunset Horizon",
-        description:
-          "Warm amber-to-coral gradient glow across the upper profile stage",
-        badge: "Warm",
-      },
-      {
-        id: "nordic-mist",
-        name: "Nordic Mist",
-        description:
-          "Cool arctic slate and frost-cyan atmospheric header wash",
-        badge: "Frost",
-      },
-      {
-        id: "star-wars-hyperspace",
-        name: "Star Wars Hyperspace",
-        description:
-          "Deep space starlight streaks converging toward hyperspace core",
-        badge: "Star Wars",
-      },
-      {
-        id: "tatooine-twin-suns",
-        name: "Tatooine Twin Suns",
-        description:
-          "Twin amber-gold desert suns setting over warm dusk horizon dunes",
-        badge: "Star Wars",
-      },
-      {
-        id: "cyberpunk-nightcity",
-        name: "Cyberpunk Night City",
-        description:
-          "Neon yellow & electric cyan synth skyline gradient across profile",
-        badge: "Cyberpunk",
-      },
-      {
-        id: "sakura-zen",
-        name: "Sakura Zen",
-        description: "Soft dusk plum sky with delicate rose-blossom glow",
-        badge: "Anime",
       },
     ],
     pfp_frames: [
@@ -688,64 +655,96 @@ let mockState: SystemState = {
       },
       {
         id: "emerald-ring",
-        name: "Emerald Ring",
+        name: "Accent Ring",
         description:
-          "Crisp 2px #7fe3c4 accent ring with subtle soft outer glow",
+          "Crisp 2px theme-matched ring rendered cleanly on the avatar wrapper",
         badge: "Default",
       },
       {
         id: "neon-rotate",
-        name: "Neon Spin Ring",
+        name: "Prism Orbit",
         description:
-          "Conic gradient ring rotating smoothly at 120Hz around your PFP",
+          "Smooth conic-gradient ring orbiting the avatar wrapper at 120Hz",
         badge: "Animated",
       },
       {
         id: "gold-crown",
-        name: "Gold Prestige",
+        name: "Warm Gold",
         description:
-          "Warm metallic gold border and prestige shine around the avatar",
+          "Refined brushed gold gradient rim framing the profile avatar",
         badge: "Prestige",
       },
       {
         id: "holo-prism",
-        name: "Holo Prism",
-        description: "Iridescent cyan-violet-mint prism rim that shifts gently",
-        badge: "Holographic",
-      },
-      {
-        id: "pixel-badge",
-        name: "Studio Squircle",
+        name: "Iridescent Halo",
         description:
-          "Sharp 8px squircle avatar frame with high-contrast studio border",
-        badge: "Studio",
+          "Subtle cyan-violet-mint iridescent ring rotating gently around the avatar",
+        badge: "Halo",
       },
       {
         id: "saber-duel",
-        name: "Saber Duel",
+        name: "Dual Kyber",
         description:
-          "Dual Jedi blue & Sith crimson plasma aura framing the avatar",
-        badge: "Star Wars",
+          "Balanced emerald and crimson plasma ring orbiting the profile wrapper",
+        badge: "Blade",
+      },
+    ],
+    font_families: [
+      {
+        id: "stock",
+        name: "Spotify Mix (Stock)",
+        description: "Keep Spotify's native typography unchanged",
+        badge: "Default",
       },
       {
-        id: "beskar-steel",
-        name: "Beskar Steel",
-        description:
-          "Brushed Mandalorian silver-titanium bevel with crisp inner rim",
-        badge: "Mandalorian",
+        id: "inter",
+        name: "Inter",
+        description: "Clean geometric sans-serif tuned for dark-mode legibility",
+        badge: "UI Sans",
       },
       {
-        id: "cyber-hud",
-        name: "Cyber HUD",
-        description:
-          "Rotating cybernetic targeting reticle in neon yellow & cyan",
-        badge: "Cyberpunk",
+        id: "geist",
+        name: "Geist",
+        description: "Precision studio typeface with crisp numeric alignment",
+        badge: "Studio",
       },
       {
-        id: "sakura-halo",
-        name: "Sakura Halo",
-        description: "Soft blossom-pink petal glow orbiting your profile avatar",
-        badge: "Anime",
+        id: "space-grotesk",
+        name: "Space Grotesk",
+        description: "Expressive architectural grotesk with bold headlines",
+        badge: "Display",
+      },
+      {
+        id: "jetbrains-mono",
+        name: "JetBrains Mono",
+        description: "Sharp developer monospace font with tabular timestamps",
+        badge: "Mono",
+      },
+      {
+        id: "system-ui",
+        name: "System Native",
+        description: "Native Windows Segoe UI Variable with zero overhead",
+        badge: "Native",
+      },
+    ],
+    densities: [
+      {
+        id: "compact",
+        name: "Compact (40px)",
+        description: "High-density track rows ideal for large playlists",
+        badge: "Dense",
+      },
+      {
+        id: "default",
+        name: "Default (56px)",
+        description: "Spotify's balanced native tracklist row spacing",
+        badge: "Stock",
+      },
+      {
+        id: "comfortable",
+        name: "Comfortable (64px)",
+        description: "Generous vertical breathing room and larger rhythm",
+        badge: "Airy",
       },
     ],
   },
@@ -1022,6 +1021,93 @@ export async function openUserExtensionsFolder(): Promise<void> {
     return;
   }
   return invoke<void>("open_user_extensions_folder");
+}
+
+// ============================================================================
+// Saved Profiles, Config Import/Export, Audio EQ Bridge & Auto-Repatch Events
+// ============================================================================
+
+let mockProfiles: SavedProfile[] = [];
+
+export async function listProfiles(): Promise<SavedProfile[]> {
+  if (!isTauriRuntime()) {
+    return JSON.parse(JSON.stringify(mockProfiles)) as SavedProfile[];
+  }
+  return invoke<SavedProfile[]>("list_profiles");
+}
+
+export async function saveProfile(
+  name: string,
+  config: PatcherConfig,
+  existingId?: string | null,
+): Promise<SavedProfile> {
+  if (!isTauriRuntime()) {
+    const id = existingId?.trim() || mockSlugifyId(name);
+    const saved: SavedProfile = {
+      id,
+      name: name.trim() || id,
+      created_at_epoch_secs: Math.floor(Date.now() / 1000),
+      config: JSON.parse(JSON.stringify(config)) as PatcherConfig,
+    };
+    const idx = mockProfiles.findIndex((p) => p.id === id);
+    if (idx >= 0) mockProfiles[idx] = saved;
+    else mockProfiles.push(saved);
+    return saved;
+  }
+  return invoke<SavedProfile>("save_profile", {
+    name,
+    config,
+    existingId: existingId ?? null,
+  });
+}
+
+export async function deleteProfile(id: string): Promise<boolean> {
+  if (!isTauriRuntime()) {
+    const before = mockProfiles.length;
+    mockProfiles = mockProfiles.filter((p) => p.id !== id);
+    return mockProfiles.length < before;
+  }
+  return invoke<boolean>("delete_profile", { id });
+}
+
+export async function exportConfigJson(config: PatcherConfig): Promise<string> {
+  if (!isTauriRuntime()) {
+    return JSON.stringify(config, null, 2);
+  }
+  return invoke<string>("export_config_json", { config });
+}
+
+export async function importConfigJson(json: string): Promise<PatcherConfig> {
+  if (!isTauriRuntime()) {
+    const parsed = JSON.parse(json) as Partial<PatcherConfig>;
+    mockState.config = { ...mockState.config, ...parsed };
+    return cloneMockState().config;
+  }
+  return invoke<PatcherConfig>("import_config_json", { json });
+}
+
+export async function getAudioBridgeStatus(): Promise<AudioBridgeStatus> {
+  if (!isTauriRuntime()) {
+    return {
+      enabled: mockState.config.audio_eq_bridge,
+      running: false,
+      port: 42913,
+      connected_clients: 0,
+      capturing: false,
+    };
+  }
+  return invoke<AudioBridgeStatus>("get_audio_bridge_status");
+}
+
+export async function listenAutoRepatched(
+  handler: (payload: PatchResult) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) {
+    return () => {};
+  }
+  return listen<PatchResult>("auto-repatched", (event) => {
+    handler(event.payload);
+  });
 }
 
 // ============================================================================

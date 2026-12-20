@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Check,
   ChevronDown,
   Code2,
+  Download,
   Eye,
   Loader2,
   Palette,
@@ -11,7 +12,9 @@ import {
   Sparkles,
   Sun,
   Moon,
+  Upload,
 } from "lucide-react";
+import type { CustomThemePalette } from "../lib/tauri";
 import {
   BENTO_ITEM,
   BENTO_STAGGER,
@@ -27,18 +30,23 @@ import { LiveSpotifyPreview } from "./LiveSpotifyPreview";
 
 export interface ThemesViewProps {
   selectedTheme: string;
+  customTheme?: CustomThemePalette | null;
   syncStudioTheme: boolean;
   customCss: string;
   enabledExtensions?: readonly string[];
   playerBarStyle?: string;
   buttonStyle?: string;
-  profileBannerPreset?: string;
-  profileBannerUrl?: string | null;
   pfpFrameStyle?: string;
+  fontFamily?: string;
+  tracklistDensity?: string;
   reducedMotion?: boolean;
   isPatching?: boolean;
+  canPatch?: boolean;
   hasPendingChanges?: boolean;
-  onSelectTheme: (themeId: ThemeId) => void;
+  onSelectTheme: (themeId: ThemeId | "custom") => void;
+  onUpdateCustomTheme?: (palette: CustomThemePalette) => void;
+  onExportConfig?: () => void | Promise<void>;
+  onImportConfig?: (json: string) => void | Promise<void>;
   onToggleSyncStudioTheme: (enabled: boolean) => void;
   onChangeCustomCss: (css: string) => void;
   onApplyPatch: () => void;
@@ -74,29 +82,84 @@ const THEME_FILTERS: readonly { id: ThemeFilter; label: string }[] = [
   { id: "light", label: "Light" },
 ];
 
+const DEFAULT_CUSTOM_PALETTE: CustomThemePalette = {
+  name: "Custom Studio",
+  canvas: "#050507",
+  sidebar: "#0a0a0f",
+  surface: "#101018",
+  raised: "#191926",
+  text: "#f4f4f6",
+  subtext: "#a1a1aa",
+  accent: "#7fe3c4",
+  border: "rgba(255, 255, 255, 0.08)",
+  is_light: false,
+};
+
 export function ThemesView({
   selectedTheme,
+  customTheme = null,
   syncStudioTheme,
   customCss,
   enabledExtensions = [],
   playerBarStyle,
   buttonStyle,
-  profileBannerPreset,
-  profileBannerUrl,
   pfpFrameStyle,
+  fontFamily,
+  tracklistDensity,
   reducedMotion = false,
   isPatching = false,
+  canPatch = true,
   hasPendingChanges = false,
   onSelectTheme,
+  onUpdateCustomTheme,
+  onExportConfig,
+  onImportConfig,
   onToggleSyncStudioTheme,
   onChangeCustomCss,
   onApplyPatch,
 }: ThemesViewProps) {
   const [hoveredThemeId, setHoveredThemeId] = useState<string | null>(null);
   const [themeFilter, setThemeFilter] = useState<ThemeFilter>("all");
+  const [builderOpen, setBuilderOpen] = useState(selectedTheme === "custom");
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+  const [cssDraft, setCssDraft] = useState(customCss);
+  const cssDebounceRef = useRef<number | null>(null);
   const [cssEditorOpen, setCssEditorOpen] = useState(
     customCss.trim().length > 0,
   );
+
+  useEffect(() => {
+    setCssDraft(customCss);
+  }, [customCss]);
+
+  useEffect(() => {
+    return () => {
+      if (cssDebounceRef.current !== null) {
+        window.clearTimeout(cssDebounceRef.current);
+      }
+    };
+  }, []);
+
+  const flushCssDraft = (value = cssDraft) => {
+    if (cssDebounceRef.current !== null) {
+      window.clearTimeout(cssDebounceRef.current);
+      cssDebounceRef.current = null;
+    }
+    if (value !== customCss) {
+      onChangeCustomCss(value);
+    }
+  };
+
+  const handleCssInputChange = (next: string) => {
+    setCssDraft(next);
+    if (cssDebounceRef.current !== null) {
+      window.clearTimeout(cssDebounceRef.current);
+    }
+    cssDebounceRef.current = window.setTimeout(() => {
+      cssDebounceRef.current = null;
+      onChangeCustomCss(next);
+    }, 350);
+  };
 
   const filteredThemes = useMemo(() => {
     switch (themeFilter) {
@@ -115,18 +178,20 @@ export function ThemesView({
   }, [themeFilter]);
 
   const previewThemeId = hoveredThemeId ?? selectedTheme;
-  const activePreset = getThemePreset(selectedTheme);
-  const previewPreset = getThemePreset(previewThemeId);
+  const activePreset = getThemePreset(selectedTheme, customTheme);
+  const previewPreset = getThemePreset(previewThemeId, customTheme);
+  const paletteDraft = customTheme ?? DEFAULT_CUSTOM_PALETTE;
   const isHoverPreview =
     hoveredThemeId !== null && hoveredThemeId !== selectedTheme;
 
   const transition = reducedMotion ? SPRING_INSTANT : SPRING_SNAPPY;
-  const lineCount = customCss.length === 0 ? 0 : customCss.split("\n").length;
+  const lineCount = cssDraft.length === 0 ? 0 : cssDraft.split("\n").length;
 
   const appendSnippet = (snippetCss: string) => {
-    const trimmed = customCss.trimEnd();
+    const trimmed = cssDraft.trimEnd();
     const next = trimmed.length > 0 ? `${trimmed}\n\n${snippetCss}` : snippetCss;
-    onChangeCustomCss(next);
+    setCssDraft(next);
+    flushCssDraft(next);
     if (!cssEditorOpen) {
       setCssEditorOpen(true);
     }
@@ -225,10 +290,17 @@ export function ThemesView({
           {/* Primary Apply CTA */}
           <motion.button
             type="button"
-            whileTap={reducedMotion || isPatching ? undefined : { scale: 0.97 }}
+            whileTap={
+              reducedMotion || isPatching || !canPatch
+                ? undefined
+                : { scale: 0.97 }
+            }
             transition={transition}
-            disabled={isPatching}
-            onClick={onApplyPatch}
+            disabled={isPatching || !canPatch}
+            onClick={() => {
+              flushCssDraft();
+              onApplyPatch();
+            }}
             className="inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-opacity disabled:cursor-not-allowed disabled:opacity-60"
             style={{
               backgroundColor: "var(--accent)",
@@ -449,13 +521,14 @@ export function ThemesView({
 
           <LiveSpotifyPreview
             themeId={previewThemeId}
+            customTheme={customTheme}
             enabledExtensions={enabledExtensions}
             playerBarStyle={playerBarStyle}
             buttonStyle={buttonStyle}
-            profileBannerPreset={profileBannerPreset}
-            profileBannerUrl={profileBannerUrl}
             pfpFrameStyle={pfpFrameStyle}
-            customCss={customCss}
+            fontFamily={fontFamily}
+            tracklistDensity={tracklistDensity}
+            customCss={cssDraft}
             reducedMotion={reducedMotion}
           />
 
@@ -475,6 +548,164 @@ export function ThemesView({
           </div>
         </motion.section>
       </div>
+
+      {/* Custom Theme Builder + Config Import/Export */}
+      <motion.section
+        variants={reducedMotion ? undefined : BENTO_ITEM}
+        className="bento-card overflow-hidden"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+          <button
+            type="button"
+            onClick={() => setBuilderOpen((prev) => !prev)}
+            className="flex cursor-pointer items-center gap-3 text-left"
+          >
+            <span
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg"
+              style={{
+                backgroundColor: "var(--raised)",
+                color: "var(--accent)",
+                border: "1px solid var(--line)",
+              }}
+            >
+              <Palette className="h-4 w-4" />
+            </span>
+            <div>
+              <div className="font-brand text-sm font-semibold text-fg">
+                Custom Theme Builder
+              </div>
+              <p className="text-xs text-muted">
+                Author your own WCAG-checked Spotify palette or export/import JSON.
+              </p>
+            </div>
+          </button>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file || !onImportConfig) return;
+                void file.text().then((txt) => onImportConfig(txt));
+              }}
+            />
+            {onExportConfig && (
+              <button
+                type="button"
+                onClick={() => void onExportConfig()}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-fg"
+                style={{
+                  backgroundColor: "var(--raised)",
+                  border: "1px solid var(--line-strong)",
+                }}
+              >
+                <Download className="h-3.5 w-3.5" />
+                Export JSON
+              </button>
+            )}
+            {onImportConfig && (
+              <button
+                type="button"
+                onClick={() => importInputRef.current?.click()}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-fg"
+                style={{
+                  backgroundColor: "var(--raised)",
+                  border: "1px solid var(--line-strong)",
+                }}
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Import JSON
+              </button>
+            )}
+          </div>
+        </div>
+
+        {builderOpen && (
+          <div
+            className="grid gap-4 border-t p-5 sm:grid-cols-2 lg:grid-cols-3"
+            style={{ borderColor: "var(--line)" }}
+          >
+            {(
+              [
+                ["canvas", "Canvas Background"],
+                ["sidebar", "Sidebar / Player"],
+                ["surface", "Card Surface"],
+                ["raised", "Raised Hover"],
+                ["text", "Primary Text"],
+                ["accent", "Accent Color"],
+              ] as const
+            ).map(([key, label]) => (
+              <label
+                key={key}
+                className="flex items-center justify-between gap-3 rounded-xl px-3 py-2"
+                style={{
+                  backgroundColor: "var(--raised)",
+                  border: "1px solid var(--line)",
+                }}
+              >
+                <span className="text-xs font-medium text-fg">{label}</span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-[11px] text-muted">
+                    {paletteDraft[key]}
+                  </span>
+                  <input
+                    type="color"
+                    value={paletteDraft[key]}
+                    onChange={(e) => {
+                      const next: CustomThemePalette = {
+                        ...paletteDraft,
+                        [key]: e.target.value,
+                      };
+                      onUpdateCustomTheme?.(next);
+                      onSelectTheme("custom");
+                    }}
+                    className="h-6 w-8 cursor-pointer rounded border-0 bg-transparent p-0"
+                  />
+                </div>
+              </label>
+            ))}
+
+            <div className="flex items-center justify-between gap-3 sm:col-span-2 lg:col-span-3">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = {
+                    ...paletteDraft,
+                    is_light: !paletteDraft.is_light,
+                  };
+                  onUpdateCustomTheme?.(next);
+                  onSelectTheme("custom");
+                }}
+                className="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium text-fg"
+                style={{
+                  backgroundColor: "var(--raised)",
+                  border: "1px solid var(--line-strong)",
+                }}
+              >
+                Mode: {paletteDraft.is_light ? "Light" : "Dark"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdateCustomTheme?.(paletteDraft);
+                  onSelectTheme("custom");
+                }}
+                className="cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-semibold"
+                style={{
+                  backgroundColor: "var(--accent)",
+                  color: "var(--on-accent)",
+                }}
+              >
+                Use Custom Theme
+              </button>
+            </div>
+          </div>
+        )}
+      </motion.section>
 
       {/* Collapsible Custom CSS Editor */}
       <motion.section
@@ -503,7 +734,7 @@ export function ThemesView({
                 <span className="font-brand text-sm font-semibold text-fg">
                   Custom CSS Overrides
                 </span>
-                {customCss.trim().length > 0 && (
+                {cssDraft.trim().length > 0 && (
                   <span
                     className="rounded-full px-2 py-0.5 font-mono text-[10px]"
                     style={{
@@ -567,10 +798,13 @@ export function ThemesView({
                     ))}
                   </div>
 
-                  {customCss.length > 0 && (
+                  {cssDraft.length > 0 && (
                     <button
                       type="button"
-                      onClick={() => onChangeCustomCss("")}
+                      onClick={() => {
+                        setCssDraft("");
+                        flushCssDraft("");
+                      }}
                       className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] text-muted transition-colors hover:text-bad"
                       style={{
                         backgroundColor: "var(--panel)",
@@ -584,8 +818,9 @@ export function ThemesView({
                 </div>
 
                 <textarea
-                  value={customCss}
-                  onChange={(e) => onChangeCustomCss(e.target.value)}
+                  value={cssDraft}
+                  onChange={(e) => handleCssInputChange(e.target.value)}
+                  onBlur={() => flushCssDraft()}
                   spellCheck={false}
                   rows={7}
                   placeholder={
@@ -601,7 +836,7 @@ export function ThemesView({
                 <div className="flex items-center justify-between font-mono text-[11px] text-faint tabular-nums">
                   <span>Injected cleanly on next Apply Patch</span>
                   <span>
-                    {lineCount} lines · {customCss.length} chars
+                    {lineCount} lines · {cssDraft.length} chars
                   </span>
                 </div>
               </div>

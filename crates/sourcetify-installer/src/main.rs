@@ -6,7 +6,8 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 
 use windows_install::{
-    APP_NAME, APP_TAGLINE, InstallPaths, PayloadSource, install, launch_detached, uninstall,
+    APP_NAME, APP_TAGLINE, InstallPaths, PayloadSource, install, launch_detached,
+    query_existing_install_dir, uninstall,
 };
 
 /// Operating mode selected via CLI flags.
@@ -120,7 +121,12 @@ fn run() -> Result<(), String> {
         return Ok(());
     }
 
-    let paths = InstallPaths::resolve(cli.install_dir.as_deref())
+    let effective_install_dir = match (cli.mode, cli.install_dir.as_deref()) {
+        (_, Some(dir)) => Some(dir.to_path_buf()),
+        (InstallMode::Update, None) => query_existing_install_dir(),
+        _ => None,
+    };
+    let paths = InstallPaths::resolve(effective_install_dir.as_deref())
         .map_err(|err| format!("Failed resolving Windows install directories: {err}"))?;
 
     match cli.mode {
