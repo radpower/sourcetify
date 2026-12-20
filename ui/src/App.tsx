@@ -237,10 +237,14 @@ export function App() {
       setAppliedFingerprint(patchFingerprint(state.config));
       pushToast(
         "success",
-        "Spotify patched",
-        result.developer_mode_enabled
-          ? "Theme, Anti-Lag tweaks, and Developer Mode applied. Restart Spotify if running."
-          : "Theme & 120Hz tweaks applied. Restart Spotify if running.",
+        result.spotify_restarted
+          ? "Spotify patched & restarted"
+          : "Spotify patched",
+        result.spotify_restarted
+          ? "Applied your theme & extensions and relaunched Spotify automatically."
+          : result.developer_mode_enabled
+            ? "Theme, Anti-Lag tweaks, and Developer Mode applied."
+            : "Theme & 120Hz tweaks applied.",
       );
     } catch (err) {
       pushToast("error", "Patch failed", errorMessage(err));
@@ -260,7 +264,7 @@ export function App() {
       pushToast(
         "info",
         "Stock Spotify restored",
-        "Original xpui.spa and prefs were restored byte-for-byte.",
+        "Original xpui.spa and prefs restored. Spotify restarted if it was open.",
       );
     } catch (err) {
       pushToast("error", "Restore failed", errorMessage(err));
@@ -350,8 +354,12 @@ export function App() {
       setAppliedFingerprint(patchFingerprint(nextConfig));
       pushToast(
         "success",
-        "Anti-Lag 120Hz Preset applied",
-        "Disabled Spotify backdrop blurs, enabled 120Hz GPU motion, and cleaned upsells.",
+        result.spotify_restarted
+          ? "Anti-Lag 120Hz Preset applied & restarted"
+          : "Anti-Lag 120Hz Preset applied",
+        result.spotify_restarted
+          ? "Disabled backdrop blurs, enabled 120Hz GPU motion, and restarted Spotify."
+          : "Disabled Spotify backdrop blurs, enabled 120Hz GPU motion, and cleaned upsells.",
       );
     } catch (err) {
       pushToast("error", "Preset apply failed", errorMessage(err));
@@ -369,7 +377,7 @@ export function App() {
         pushToast(
           "success",
           "Up to date",
-          `Sourcetify v${state?.app_version ?? "0.5.2"} is the latest release.`,
+          `Sourcetify v${state?.app_version ?? "0.5.3"} is the latest release.`,
         );
       } else if (status.kind === "available") {
         pushToast(
@@ -501,7 +509,7 @@ export function App() {
     <MotionConfig reducedMotion={reducedMotion ? "always" : "user"}>
       <div className="flex h-screen w-screen flex-col overflow-hidden bg-canvas text-fg">
         <Titlebar
-          appVersion={state?.app_version ?? "0.5.2"}
+          appVersion={state?.app_version ?? "0.5.3"}
           updateStatus={updateStatus}
           fpsHud={state?.config.fps_hud ?? false}
           onOpenUpdates={() => setActiveTab("settings")}

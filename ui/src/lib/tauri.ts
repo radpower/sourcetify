@@ -124,6 +124,7 @@ export interface PatchResult {
   backup_manifest: BackupManifest;
   patched_sha256: string;
   developer_mode_enabled: boolean;
+  spotify_restarted?: boolean;
 }
 
 export interface UpdateInfo {
@@ -192,7 +193,7 @@ const MOCK_PATCHED_SHA =
   "f4e91c7b204a89d31e5b72089c4d1f23a6b8c0e49d1735a2b8f6e1047c3d9941";
 
 let mockState: SystemState = {
-  app_version: "0.5.2",
+  app_version: "0.5.3",
   github_repo: "radpower/sourcetify",
   config: {
     theme_id: "noir-emerald",
@@ -824,6 +825,7 @@ export async function applyPatch(
       patched_sha256: MOCK_PATCHED_SHA,
       developer_mode_enabled:
         mockState.config.enabled_extensions.includes("dev-tools"),
+      spotify_restarted: false,
     };
   }
   return invoke<PatchResult>("apply_patch", { config: config ?? null });

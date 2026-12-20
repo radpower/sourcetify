@@ -70,6 +70,8 @@ pub struct PatchResult {
     pub backup_manifest: BackupManifest,
     pub patched_sha256: String,
     pub developer_mode_enabled: bool,
+    #[serde(default)]
+    pub spotify_restarted: bool,
 }
 
 impl From<PatchApplyResult> for PatchResult {
@@ -79,8 +81,80 @@ impl From<PatchApplyResult> for PatchResult {
             backup_manifest: res.backup_manifest,
             patched_sha256: res.patched_sha256,
             developer_mode_enabled: res.developer_mode_enabled,
+            spotify_restarted: false,
         }
     }
+}
+
+#[cfg(windows)]
+fn is_spotify_running() -> bool {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let Ok(output) = Command::new("tasklist")
+        .args(["/FI", "IMAGENAME eq Spotify.exe", "/NH", "/FO", "CSV"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+    else {
+        return false;
+    };
+    let stdout = String::from_utf8_lossy(&output.stdout).to_ascii_lowercase();
+    stdout.contains("\"spotify.exe\"")
+}
+
+#[cfg(not(windows))]
+fn is_spotify_running() -> bool {
+    false
+}
+
+/// Stops Spotify Desktop if running so `xpui.spa` can be updated cleanly without file locks.
+/// Returns `true` if Spotify was running and should be relaunched immediately after patching.
+fn stop_spotify_if_running() -> bool {
+    if !is_spotify_running() {
+        return false;
+    }
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let _ = Command::new("taskkill")
+            .args(["/IM", "Spotify.exe", "/F", "/T"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+
+        for _ in 0..25 {
+            if !is_spotify_running() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+
+    true
+}
+
+fn spawn_spotify_detached(det: &SpotifyDetection) -> Result<(), String> {
+    if let Some(exe) = det.spotify_exe_path.as_ref().filter(|p| p.is_file()) {
+        let mut cmd = Command::new(exe);
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const DETACHED_PROCESS: u32 = 0x0000_0008;
+            const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+            cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+        }
+        cmd.spawn()
+            .map_err(|e| format!("failed to launch {}: {e}", exe.display()))?;
+        return Ok(());
+    }
+
+    open::that("spotify:").map_err(|e| format!("failed to open Spotify: {e}"))
 }
 
 /// Progress payload emitted on [`UPDATE_PROGRESS_EVENT`] (`"update-progress"`).
@@ -182,7 +256,8 @@ pub async fn save_config(config: PatcherConfig) -> Result<PatcherConfig, String>
     .map_err(|e| format!("failed to save configuration: {e}"))?
 }
 
-/// Saves optional `config` and patches Spotify Desktop (`Apps\xpui.spa` + `prefs`).
+/// Saves optional `config`, patches Spotify Desktop (`Apps\xpui.spa` + `prefs`),
+/// and automatically restarts Spotify if it was already running.
 #[tauri::command]
 pub async fn apply_patch(config: Option<PatcherConfig>) -> Result<PatchResult, String> {
     tokio::task::spawn_blocking(move || {
@@ -193,26 +268,46 @@ pub async fn apply_patch(config: Option<PatcherConfig>) -> Result<PatchResult, S
             }
             None => load_default_config().map_err(|e| e.to_string())?,
         };
+        let was_running = stop_spotify_if_running();
         let res = sourcetify_patcher::apply_patch(&cfg).map_err(|e| e.to_string())?;
+        let mut spotify_restarted = false;
+        if was_running {
+            match spawn_spotify_detached(&res.detection) {
+                Ok(()) => {
+                    spotify_restarted = true;
+                }
+                Err(err) => {
+                    warn!(%err, "Patch applied, but failed to relaunch Spotify automatically");
+                }
+            }
+        }
         info!(
             patched_sha256 = %res.patched_sha256,
             dev_mode = res.developer_mode_enabled,
+            spotify_restarted,
             "Applied Sourcetify patch to Spotify Desktop"
         );
-        Ok(PatchResult::from(res))
+        let mut result = PatchResult::from(res);
+        result.spotify_restarted = spotify_restarted;
+        Ok(result)
     })
     .await
     .map_err(|e| format!("patch task failed: {e}"))?
 }
 
-/// Restores the SHA-256 verified stock `Apps\xpui.spa` and `prefs` files.
+/// Restores the SHA-256 verified stock `Apps\xpui.spa` and `prefs` files,
+/// automatically restarting Spotify if it was already running.
 #[tauri::command]
 pub async fn restore_stock() -> Result<SystemState, String> {
     tokio::task::spawn_blocking(move || {
         let cfg = load_default_config().map_err(|e| e.to_string())?;
         let custom = normalize_optional_path(cfg.custom_spotify_path);
-        sourcetify_patcher::restore_stock(custom.as_deref().map(Path::new))
+        let was_running = stop_spotify_if_running();
+        let det = sourcetify_patcher::restore_stock(custom.as_deref().map(Path::new))
             .map_err(|e| e.to_string())?;
+        if was_running && let Err(err) = spawn_spotify_detached(&det) {
+            warn!(%err, "Stock Spotify restored, but failed to relaunch Spotify automatically");
+        }
         info!("Restored stock Spotify Desktop files from backup");
         build_system_state_sync()
     })
@@ -227,25 +322,7 @@ pub async fn launch_spotify() -> Result<(), String> {
         let cfg = load_default_config().map_err(|e| e.to_string())?;
         let custom = normalize_optional_path(cfg.custom_spotify_path);
         let det = sourcetify_patcher::detect_spotify(custom.as_deref().map(Path::new));
-
-        if let Some(exe) = det.spotify_exe_path.filter(|p| p.is_file()) {
-            let mut cmd = Command::new(&exe);
-            cmd.stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null());
-            #[cfg(windows)]
-            {
-                use std::os::windows::process::CommandExt;
-                const DETACHED_PROCESS: u32 = 0x0000_0008;
-                const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-                cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
-            }
-            cmd.spawn()
-                .map_err(|e| format!("failed to launch {}: {e}", exe.display()))?;
-            return Ok(());
-        }
-
-        open::that("spotify:").map_err(|e| format!("failed to open Spotify: {e}"))
+        spawn_spotify_detached(&det)
     })
     .await
     .map_err(|e| format!("launch Spotify task failed: {e}"))?
@@ -499,7 +576,7 @@ mod tests {
 
     #[test]
     fn app_version_is_v050_and_matches_cargo_package() {
-        assert_eq!(get_app_version(), "0.5.2");
+        assert_eq!(get_app_version(), "0.5.3");
         assert_eq!(get_app_version(), env!("CARGO_PKG_VERSION"));
     }
 
@@ -510,7 +587,7 @@ mod tests {
         let ext_dir = root.0.join("extensions");
 
         let initial = build_system_state_with(&cfg_path, &ext_dir, None).expect("initial state");
-        assert_eq!(initial.app_version, "0.5.2");
+        assert_eq!(initial.app_version, "0.5.3");
         assert!(initial.user_extensions.is_empty());
         assert!(initial.config.enabled_user_extensions.is_empty());
 
