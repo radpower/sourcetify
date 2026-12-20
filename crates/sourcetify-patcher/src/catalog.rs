@@ -1240,11 +1240,11 @@ button[data-testid="play-button"],
     // 3. Profile Banner (embedded CSP-immune /sourcetify/custom-banner.<ext> first, else preset gradient)
     let banner_bg = if let Some(local_path) = embedded_banner_path {
         Some(format!(
-            "linear-gradient(180deg, rgba(0,0,0,0.18), rgba(0,0,0,0.72)), url(\"{local_path}\") center / cover no-repeat"
+            "linear-gradient(180deg, rgba(0,0,0,0.22) 0%, rgba(0,0,0,0.42) 60%, var(--spice-main, #000000) 100%), url(\"{local_path}\") center 25% / cover no-repeat"
         ))
     } else if let Some(safe_url) = sanitize_banner_url(config.profile_banner_url.as_deref()) {
         Some(format!(
-            "linear-gradient(180deg, rgba(0,0,0,0.18), rgba(0,0,0,0.72)), url(\"{safe_url}\") center / cover no-repeat"
+            "linear-gradient(180deg, rgba(0,0,0,0.22) 0%, rgba(0,0,0,0.42) 60%, var(--spice-main, #000000) 100%), url(\"{safe_url}\") center 25% / cover no-repeat"
         ))
     } else {
         match config.profile_banner_preset.as_str() {
@@ -1285,16 +1285,31 @@ button[data-testid="play-button"],
             r#"
 /* Profile Banner */
 .sourcetify-profile-banner,
-[data-testid="profile-header"] .main-entityHeader-background,
-section[data-testid="profile-page"] .main-entityHeader-backgroundColor,
-.main-userWidget-box {{
+[data-testid="profile-header"] .main-entityHeader-background {{
+  position: relative !important;
+  overflow: hidden !important;
   background: {bg} !important;
   background-image: {bg} !important;
+  background-size: cover !important;
+  background-position: center 25% !important;
+  background-repeat: no-repeat !important;
+  border-radius: 8px 8px 0 0 !important;
 }}
+.sourcetify-profile-banner h1,
+.sourcetify-profile-banner span,
+.sourcetify-profile-banner p {{
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.72) !important;
+}}
+.sourcetify-profile-banner > [class*="backgroundColor"],
 .sourcetify-profile-banner > .main-entityHeader-backgroundColor,
 .sourcetify-profile-banner > .main-entityHeader-overlay {{
   background: transparent !important;
   background-color: transparent !important;
+  background-image: none !important;
+}}
+.main-topBar-background,
+header[data-testid="topbar"] {{
+  background-color: var(--spice-main, #000000) !important;
 }}
 "#
         ));
@@ -1783,12 +1798,12 @@ pub fn generate_extensions_js_with_plugins(
     }
 
     format!(
-        r#"// Sourcetify Runtime Extensions & Community SDK (v0.5.0)
+        r#"// Sourcetify Runtime Extensions & Community SDK (v0.5.1)
 (function () {{
   "use strict";
   const RUNTIME_CSS = {runtime_css_json};
   const meta = {{
-    version: "0.5.0",
+    version: "0.5.1",
     themeId: {theme:?},
     motionProfile: {motion:?},
     playerBarStyle: {play_bar:?},
@@ -1837,14 +1852,37 @@ pub fn generate_extensions_js_with_plugins(
       btn.classList.add("sourcetify-play-btn");
     }});
 
-    const profileBanner =
-      document.querySelector('[data-testid="edit-image-button"]')?.closest('section, main > div > div > div, [role="banner"]') ||
-      document.querySelector('[data-testid="profile-header"]');
+    const profileAnchor =
+      document.querySelector('[data-testid="edit-image-button"]') ||
+      document.querySelector('[data-testid="user-image"]');
+    let profileBanner = document.querySelector('[data-testid="profile-header"]');
+    if (!profileBanner && profileAnchor) {{
+      let cur = profileAnchor.parentElement;
+      while (cur && cur !== document.body && cur.tagName !== "SECTION" && cur.tagName !== "MAIN") {{
+        const rect = cur.getBoundingClientRect();
+        if (rect.height > 480 || cur.querySelector('section, [data-testid="grid-container"]')) {{
+          break;
+        }}
+        if (rect.width >= 420 && rect.height >= 160) {{
+          profileBanner = cur;
+        }}
+        cur = cur.parentElement;
+      }}
+    }}
+    document.querySelectorAll(".sourcetify-profile-banner").forEach((el) => {{
+      if (el !== profileBanner) el.classList.remove("sourcetify-profile-banner");
+    }});
     if (profileBanner) {{
       profileBanner.classList.add("sourcetify-profile-banner");
       profileBanner.querySelectorAll('[class*="backgroundColor"], .main-entityHeader-backgroundColor, .main-entityHeader-overlay').forEach((bgChild) => {{
         bgChild.style.setProperty("background-color", "transparent", "important");
+        bgChild.style.setProperty("background-image", "none", "important");
       }});
+      const nextBg = profileBanner.nextElementSibling;
+      if (nextBg && nextBg.matches('[class*="backgroundColor"], .main-actionBarBackground-background')) {{
+        nextBg.style.setProperty("background-color", "var(--spice-main, #000000)", "important");
+        nextBg.style.setProperty("background-image", "none", "important");
+      }}
     }}
 
     document.querySelectorAll('[data-testid="user-widget-avatar"], [data-testid="user-widget-link"] img, [data-testid="edit-image-button"], .main-avatar-avatar').forEach((av) => {{
@@ -1930,7 +1968,7 @@ pub fn generate_extensions_js_with_plugins(
   }};
 
   const sdk = Object.freeze({{
-    version: "0.5.0",
+    version: "0.5.1",
     themeId: meta.themeId,
     config: meta,
     onDomChange,
@@ -2176,7 +2214,7 @@ mod tests {
             ..PatcherConfig::default()
         };
         let js = generate_extensions_js(&cfg);
-        assert!(js.contains("version: \"0.5.0\""));
+        assert!(js.contains("version: \"0.5.1\""));
         assert!(js.contains("window.__sourcetifyApi"));
         assert!(js.contains("window.Sourcetify = sdk"));
         assert!(js.contains("addPlayerWidget"));
@@ -2209,5 +2247,22 @@ mod tests {
         assert!(plugin_js.contains("Sourcetify.showToast('Hello');"));
         assert!(plugin_js.contains(".hello-plugin { color: red; }"));
         assert!(plugin_js.contains("catch (err)"));
+    }
+
+    #[test]
+    fn profile_banner_tagger_excludes_full_section_and_tall_containers() {
+        let js = generate_extensions_js(&PatcherConfig::default());
+        assert!(js.contains("cur.tagName !== \"SECTION\""));
+        assert!(js.contains("rect.height > 480"));
+        assert!(js.contains("grid-container"));
+        assert!(!js.contains("closest('section"));
+
+        let css = generate_customization_css_with_banner(
+            &PatcherConfig::default(),
+            Some("/sourcetify/custom-banner.png"),
+        );
+        assert!(css.contains("overflow: hidden !important;"));
+        assert!(css.contains("var(--spice-main, #000000)"));
+        assert!(!css.contains(".main-userWidget-box"));
     }
 }

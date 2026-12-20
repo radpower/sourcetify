@@ -369,7 +369,7 @@ export function App() {
         pushToast(
           "success",
           "Up to date",
-          `Sourcetify v${state?.app_version ?? "0.5.0"} is the latest release.`,
+          `Sourcetify v${state?.app_version ?? "0.5.1"} is the latest release.`,
         );
       } else if (status.kind === "available") {
         pushToast(
@@ -501,7 +501,7 @@ export function App() {
     <MotionConfig reducedMotion={reducedMotion ? "always" : "user"}>
       <div className="flex h-screen w-screen flex-col overflow-hidden bg-canvas text-fg">
         <Titlebar
-          appVersion={state?.app_version ?? "0.5.0"}
+          appVersion={state?.app_version ?? "0.5.1"}
           updateStatus={updateStatus}
           fpsHud={state?.config.fps_hud ?? false}
           onOpenUpdates={() => setActiveTab("settings")}
