@@ -82,12 +82,12 @@ export function MiniPlayerWindow() {
       </div>
 
       {/* Bottom Row: 16-bar live WASAPI visualizer + Media Controls */}
-      <div className="flex items-end justify-between gap-3">
-        <div className="flex h-8 flex-1 items-end gap-[3px]">
+      <div className="flex min-w-0 items-end justify-between gap-2.5">
+        <div className="flex h-8 min-w-0 flex-1 items-end gap-[2px]">
           {bars.map((val, idx) => (
             <span
               key={idx}
-              className="flex-1 rounded-[2px] transition-[transform] duration-75"
+              className="min-w-[3px] flex-1 rounded-[2px] transition-[transform] duration-75"
               style={{
                 height: "100%",
                 transformOrigin: "bottom",

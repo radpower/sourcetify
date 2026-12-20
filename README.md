@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/showcase/sourcetify-studio-preview.svg" alt="Sourcetify v0.7.1 Studio Showcase" width="100%" />
+  <img src="assets/screenshots/sourcetify-dashboard.png" alt="Sourcetify v0.7.1 Studio Dashboard" width="100%" />
 </p>
 
 Sourcetify transforms the official Windows Spotify Desktop client (`v1.3.13+`) with **14 curated themes + custom theme builder**, a **Progressive Seekbar Spectrum EQ** driven by real-time Windows WASAPI loopback FFT audio capture, a **Spotify Health &amp; Cache Optimizer**, **23 built-in extensions**, a **Floating OLED Mini-Player**, and **SHA-256 verified backup/restore** — all controlled from a zero-bloat **Tauri v2 + React + Tailwind v4 Studio** powered by a pure-Rust `.spa` patcher (`sourcetify-patcher`).
@@ -60,6 +60,10 @@ Sourcetify transforms the official Windows Spotify Desktop client (`v1.3.13+`) w
 
 ### 3. Desktop Companion & Power Tools
 - **Floating OLED Mini-Player:** Always-on-top compact window with 16-band live WASAPI visualizer, track metadata, and playback controls.
+
+<p align="center">
+  <img src="assets/screenshots/sourcetify-mini-player.png" alt="Sourcetify Floating OLED Mini-Player" width="380" />
+</p>
 - **Global Windows Media Hotkeys:** `Ctrl+Alt+Space` (Play/Pause), `Ctrl+Alt+Left/Right` (Prev/Next), `Ctrl+Alt+M` (Toggle Mini-Player).
 - **Command Palette (`Ctrl+K`):** Instant keyboard navigation and actions directly inside Spotify.
 - **HD Cover Art Lightbox:** Click the Now Playing cover to inspect full-resolution artwork.
