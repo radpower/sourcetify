@@ -54,6 +54,46 @@ export interface PatcherConfig {
   custom_theme: CustomThemePalette | null;
   minimize_to_tray: boolean;
   audio_eq_bridge: boolean;
+  debloat_flags: string[];
+  auto_skip_keywords: string[];
+  spotify_cache_limit_mb: number | null;
+  spotify_hardware_acceleration: boolean | null;
+  start_with_windows: boolean;
+  global_hotkeys: boolean;
+}
+
+export interface SpotifyHealth {
+  running: boolean;
+  process_count: number;
+  ram_mb: number;
+  cache_bytes: number;
+  storage_bytes: number;
+  cache_limit_mb: number | null;
+  hardware_acceleration: boolean | null;
+}
+
+export interface TrackPlay {
+  title: string;
+  artist: string;
+  played_at_epoch_secs: number;
+}
+
+export interface ListeningStats {
+  total_plays: number;
+  plays_today: number;
+  current_title: string | null;
+  current_artist: string | null;
+  top_artists: [string, number][];
+  top_tracks: [string, number][];
+  recent: TrackPlay[];
+}
+
+export interface MiniPlayerSnapshot {
+  title: string | null;
+  artist: string | null;
+  bands: number[];
+  bars24: number[];
+  capturing: boolean;
 }
 
 export interface SavedProfile {
@@ -123,6 +163,7 @@ export interface CatalogSnapshot {
   pfp_frames: ElementStyleMeta[];
   font_families: ElementStyleMeta[];
   densities: ElementStyleMeta[];
+  debloat_flags: ElementStyleMeta[];
 }
 
 export interface UserExtensionInfo {
@@ -233,7 +274,7 @@ const MOCK_PATCHED_SHA =
   "f4e91c7b204a89d31e5b72089c4d1f23a6b8c0e49d1735a2b8f6e1047c3d9941";
 
 let mockState: SystemState = {
-  app_version: "0.6.1",
+  app_version: "0.7.0",
   github_repo: "radpower/sourcetify",
   config: {
     theme_id: "noir-emerald",
@@ -260,6 +301,12 @@ let mockState: SystemState = {
     custom_theme: null,
     minimize_to_tray: true,
     audio_eq_bridge: true,
+    debloat_flags: [],
+    auto_skip_keywords: [],
+    spotify_cache_limit_mb: null,
+    spotify_hardware_acceleration: null,
+    start_with_windows: false,
+    global_hotkeys: false,
   },
   detection: {
     status: "FoundOfficial",
@@ -534,6 +581,46 @@ let mockState: SystemState = {
           "Adds a clean sleep timer button in the player bar (15/30/45/60m or end of current track).",
         impact_badge: "Zero Overhead",
       },
+      {
+        id: "zero-video-mode",
+        name: "Zero-Video / Canvas Blocker",
+        category: "Anti-Lag",
+        description:
+          "Pauses and hides looping Canvas videos and video-switch promos to cut GPU decode and RAM usage.",
+        impact_badge: "High FPS Boost",
+      },
+      {
+        id: "telemetry-blocker",
+        name: "Telemetry & Analytics Blocker",
+        category: "Anti-Lag",
+        description:
+          "Blocks background Spotify analytics/telemetry endpoints cleanly.",
+        impact_badge: "Medium FPS Boost",
+      },
+      {
+        id: "cinema-visualizer",
+        name: "24-Band Cinema & Lyrics EQ",
+        category: "Visual 120Hz",
+        description:
+          "Draws a minimal 24-band WASAPI FFT spectrum bar inside Lyrics and Cinema Mode (F11).",
+        impact_badge: "Low Overhead",
+      },
+      {
+        id: "command-palette",
+        name: "Command Palette (Ctrl+K)",
+        category: "Power Tools",
+        description:
+          "Raycast-style quick launcher inside Spotify for navigation, playback, and YouTube/Genius.",
+        impact_badge: "Zero Overhead",
+      },
+      {
+        id: "cover-art-zoom",
+        name: "HD Cover Art Lightbox",
+        category: "Player & FX",
+        description:
+          "Click the now-playing album cover to inspect high-resolution artwork in a clean lightbox.",
+        impact_badge: "Zero Overhead",
+      },
     ],
     motion_profiles: [
       {
@@ -746,6 +833,14 @@ let mockState: SystemState = {
         description: "Generous vertical breathing room and larger rhythm",
         badge: "Airy",
       },
+    ],
+    debloat_flags: [
+      { id: "hide-switch-to-video", name: "Hide Switch to Video", description: "Removes music-video toggle buttons from Now Playing", badge: "NPV" },
+      { id: "hide-merch-concerts", name: "Hide Merch & Concerts", description: "Removes merch shelves and concert promos", badge: "Clean" },
+      { id: "hide-whats-new", name: "Hide What's New Bell", description: "Removes notification bell from the top bar", badge: "Topbar" },
+      { id: "hide-friend-activity", name: "Hide Friend Activity", description: "Removes social activity button from the top bar", badge: "Topbar" },
+      { id: "hide-install-app", name: "Hide Install / Explore Premium", description: "Removes upsell pills from the top bar", badge: "Topbar" },
+      { id: "hide-about-artist", name: "Hide About the Artist", description: "Keeps Now Playing focused on art and lyrics", badge: "NPV" },
     ],
   },
 };
@@ -1108,6 +1203,95 @@ export async function listenAutoRepatched(
   return listen<PatchResult>("auto-repatched", (event) => {
     handler(event.payload);
   });
+}
+
+// ============================================================================
+// v0.7.0 Spotify Optimizer, Stats, Safe Mode, Bundle Backup & Mini-Player IPC
+// ============================================================================
+
+export async function getSpotifyHealth(): Promise<SpotifyHealth> {
+  if (!isTauriRuntime()) {
+    return {
+      running: true,
+      process_count: 6,
+      ram_mb: 684,
+      cache_bytes: 245 * 1024 * 1024,
+      storage_bytes: 1120 * 1024 * 1024,
+      cache_limit_mb: mockState.config.spotify_cache_limit_mb,
+      hardware_acceleration: mockState.config.spotify_hardware_acceleration,
+    };
+  }
+  return invoke<SpotifyHealth>("get_spotify_health");
+}
+
+export async function clearSpotifyCache(): Promise<number> {
+  if (!isTauriRuntime()) return 1024 * 1024 * 420;
+  return invoke<number>("clear_spotify_cache");
+}
+
+export async function restartSpotifyClean(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  return invoke<void>("restart_spotify_clean");
+}
+
+export async function applyPatchSafeMode(): Promise<PatchResult> {
+  if (!isTauriRuntime()) return applyPatch();
+  return invoke<PatchResult>("apply_patch_safe_mode");
+}
+
+export async function exportBackupBundle(): Promise<number[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<number[]>("export_backup_bundle");
+}
+
+export async function importBackupBundle(bytes: number[]): Promise<SystemState> {
+  if (!isTauriRuntime()) return cloneMockState();
+  return invoke<SystemState>("import_backup_bundle", { bytes });
+}
+
+export async function getListeningStats(): Promise<ListeningStats> {
+  if (!isTauriRuntime()) {
+    return {
+      total_plays: 0,
+      plays_today: 0,
+      current_title: null,
+      current_artist: null,
+      top_artists: [],
+      top_tracks: [],
+      recent: [],
+    };
+  }
+  return invoke<ListeningStats>("get_listening_stats");
+}
+
+export async function clearListeningStats(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  return invoke<void>("clear_listening_stats");
+}
+
+export async function toggleMiniPlayer(): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  return invoke<boolean>("toggle_mini_player");
+}
+
+export async function getMiniPlayerSnapshot(): Promise<MiniPlayerSnapshot> {
+  if (!isTauriRuntime()) {
+    return {
+      title: "Preview Track",
+      artist: "Sourcetify Studio",
+      bands: [0.3, 0.5, 0.4, 0.6, 0.2],
+      bars24: new Array(24).fill(0.35),
+      capturing: false,
+    };
+  }
+  return invoke<MiniPlayerSnapshot>("get_mini_player_snapshot");
+}
+
+export async function mediaControl(
+  action: "playpause" | "next" | "prev",
+): Promise<void> {
+  if (!isTauriRuntime()) return;
+  return invoke<void>("media_control", { action });
 }
 
 // ============================================================================

@@ -141,7 +141,7 @@ pub const ALL_THEMES: [ThemeMeta; 14] = [
     },
 ];
 
-pub const ALL_EXTENSIONS: [ExtensionMeta; 18] = [
+pub const ALL_EXTENSIONS: [ExtensionMeta; 23] = [
     ExtensionMeta {
         id: "anti-lag-canvas",
         name: "Anti-Lag Canvas Engine",
@@ -267,6 +267,80 @@ pub const ALL_EXTENSIONS: [ExtensionMeta; 18] = [
         category: "Power Tools",
         description: "Adds a clean sleep timer button in the player bar (15/30/45/60m or end of current track).",
         impact_badge: "Zero Overhead",
+    },
+    ExtensionMeta {
+        id: "zero-video-mode",
+        name: "Zero-Video / Canvas Blocker",
+        category: "Anti-Lag",
+        description: "Pauses and hides looping Canvas videos and video-switch promos to cut GPU decode and RAM usage.",
+        impact_badge: "High FPS Boost",
+    },
+    ExtensionMeta {
+        id: "telemetry-blocker",
+        name: "Telemetry & Analytics Blocker",
+        category: "Anti-Lag",
+        description: "Blocks background Spotify analytics/telemetry endpoints (event-sender, gabo, pixel) cleanly.",
+        impact_badge: "Medium FPS Boost",
+    },
+    ExtensionMeta {
+        id: "cinema-visualizer",
+        name: "24-Band Cinema & Lyrics EQ",
+        category: "Visual 120Hz",
+        description: "Draws a minimal 24-band WASAPI FFT spectrum bar inside Lyrics and Cinema Mode (F11).",
+        impact_badge: "Low Overhead",
+    },
+    ExtensionMeta {
+        id: "command-palette",
+        name: "Command Palette (Ctrl+K)",
+        category: "Power Tools",
+        description: "Raycast-style quick launcher inside Spotify for navigation, Sleep Timer, Cinema Mode, and YouTube/Genius.",
+        impact_badge: "Zero Overhead",
+    },
+    ExtensionMeta {
+        id: "cover-art-zoom",
+        name: "HD Cover Art Lightbox",
+        category: "Player & FX",
+        description: "Click the now-playing album cover to inspect high-resolution artwork in a clean modal lightbox.",
+        impact_badge: "Zero Overhead",
+    },
+];
+
+pub const ALL_DEBLOAT_FLAGS: [ElementStyleMeta; 6] = [
+    ElementStyleMeta {
+        id: "hide-switch-to-video",
+        name: "Hide Switch to Video",
+        description: "Removes music-video toggle buttons from the Now Playing panel",
+        badge: "NPV",
+    },
+    ElementStyleMeta {
+        id: "hide-merch-concerts",
+        name: "Hide Merch & Concerts",
+        description: "Removes artist merch shelves and concert promo cards",
+        badge: "Clean",
+    },
+    ElementStyleMeta {
+        id: "hide-whats-new",
+        name: "Hide What's New Bell",
+        description: "Removes the notification bell button from the top bar",
+        badge: "Topbar",
+    },
+    ElementStyleMeta {
+        id: "hide-friend-activity",
+        name: "Hide Friend Activity",
+        description: "Removes the social listening activity button from the top bar",
+        badge: "Topbar",
+    },
+    ElementStyleMeta {
+        id: "hide-install-app",
+        name: "Hide Install / Explore Premium",
+        description: "Removes upsell pills and install prompts from the top bar",
+        badge: "Topbar",
+    },
+    ElementStyleMeta {
+        id: "hide-about-artist",
+        name: "Hide About the Artist",
+        description: "Keeps the right Now Playing panel focused on artwork and lyrics",
+        badge: "NPV",
     },
 ];
 
@@ -1778,6 +1852,175 @@ html.sourcetify-cinema-mode .Root__globalNav {
         );
     }
 
+    if has("zero-video-mode") {
+        css.push_str(
+            r#"
+/* Extension: zero-video-mode */
+video,
+[data-testid="canvas-ad-container"],
+.VideoPlayer__container,
+button[aria-label*="Switch to video"],
+button[aria-label*="Mudar para vídeo"] {
+  display: none !important;
+  visibility: hidden !important;
+}
+"#,
+        );
+    }
+
+    if has("cinema-visualizer") {
+        css.push_str(
+            r#"
+/* Extension: cinema-visualizer (24-band WASAPI FFT canvas) */
+.sourcetify-cinema-viz {
+  position: fixed;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  width: min(760px, 72vw);
+  height: 76px;
+  pointer-events: none;
+  z-index: 8000;
+  opacity: 0.78;
+}
+"#,
+        );
+    }
+
+    if has("command-palette") {
+        css.push_str(
+            r#"
+/* Extension: command-palette (Ctrl+K) */
+.sourcetify-cmdk-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 99997;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 14vh;
+  background: rgba(0, 0, 0, 0.56);
+}
+.sourcetify-cmdk-box {
+  width: min(520px, 92vw);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--spice-card, #111111);
+  border: 1px solid var(--sourcetify-border, rgba(255, 255, 255, 0.14));
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+}
+.sourcetify-cmdk-input {
+  width: 100%;
+  padding: 14px 16px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--spice-text, #f4f4f4);
+  font-size: 14px;
+  border-bottom: 1px solid var(--sourcetify-border, rgba(255, 255, 255, 0.08));
+}
+.sourcetify-cmdk-list {
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sourcetify-cmdk-item {
+  all: unset;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--spice-text, #f4f4f4);
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.sourcetify-cmdk-item[data-active="true"],
+.sourcetify-cmdk-item:hover {
+  background: color-mix(in srgb, var(--sourcetify-accent) 20%, transparent);
+}
+.sourcetify-cmdk-kbd {
+  font-size: 10px;
+  opacity: 0.65;
+  font-family: ui-monospace, Consolas, monospace;
+}
+"#,
+        );
+    }
+
+    if has("cover-art-zoom") {
+        css.push_str(
+            r#"
+/* Extension: cover-art-zoom */
+[data-testid="now-playing-widget"] [data-testid="cover-art-image"],
+[data-testid="now-playing-widget-v2"] img,
+.sourcetify-npb-cover {
+  cursor: zoom-in !important;
+}
+.sourcetify-cover-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 99998;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: rgba(0, 0, 0, 0.82);
+  padding: 24px;
+}
+.sourcetify-cover-lightbox img {
+  max-width: min(560px, 84vw);
+  max-height: 72vh;
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+}
+.sourcetify-cover-lightbox-actions {
+  display: flex;
+  gap: 10px;
+}
+.sourcetify-cover-lightbox-actions button {
+  padding: 7px 14px;
+  border-radius: 9999px;
+  border: 1px solid var(--sourcetify-border, rgba(255, 255, 255, 0.16));
+  background: var(--spice-card, #181818);
+  color: var(--spice-text, #f4f4f4);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+"#,
+        );
+    }
+
+    // 7. Modular UI Debloat Flags (strictly targeted — never touches entity-header)
+    for flag in &config.debloat_flags {
+        match flag.as_str() {
+            "hide-switch-to-video" => css.push_str(
+                "\n/* Debloat: hide-switch-to-video */\nbutton[aria-label*=\"Switch to video\"], button[aria-label*=\"Mudar para vídeo\"], button[data-testid=\"music-video-toggle\"] { display: none !important; }\n",
+            ),
+            "hide-merch-concerts" => css.push_str(
+                "\n/* Debloat: hide-merch-concerts */\nsection[aria-label*=\"Merch\"], section[aria-label*=\"On Tour\"], section[aria-label*=\"Concerts\"], [data-testid=\"artist-page\"] section:has(a[href*=\"/concert/\"]), [data-testid=\"artist-page\"] section:has(a[href*=\"/merch\"]) { display: none !important; }\n",
+            ),
+            "hide-whats-new" => css.push_str(
+                "\n/* Debloat: hide-whats-new */\nbutton[data-testid=\"whats-new-feed-button\"], button[aria-label*=\"What's New\"], button[aria-label*=\"Novidades\"] { display: none !important; }\n",
+            ),
+            "hide-friend-activity" => css.push_str(
+                "\n/* Debloat: hide-friend-activity */\nbutton[data-testid=\"friend-activity-button\"], button[aria-label*=\"Friend Activity\"], button[aria-label*=\"Atividade dos amigos\"] { display: none !important; }\n",
+            ),
+            "hide-install-app" => css.push_str(
+                "\n/* Debloat: hide-install-app */\na[href*=\"/download\"], button[data-testid=\"upgrade-button\"], button[title*=\"Upgrade to Premium\"], button[aria-label*=\"Explore Premium\"] { display: none !important; }\n",
+            ),
+            "hide-about-artist" => css.push_str(
+                "\n/* Debloat: hide-about-artist */\n[data-testid=\"about-artist-section\"], .sourcetify-npv-panel section[aria-label*=\"About the artist\"] { display: none !important; }\n",
+            ),
+            _ => {}
+        }
+    }
+
     css
 }
 
@@ -1829,6 +2072,11 @@ pub fn generate_perf_css(
 .os-viewport {
   contain: layout style !important;
   transform: translateZ(0);
+}
+[data-testid="home-page"] section,
+[data-testid="grid-container"] {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 320px;
 }
 "#,
         );
@@ -1979,8 +2227,15 @@ pub fn generate_extensions_js_with_plugins(
     let volume_pill = has("volume-percent-scroll");
     let sleep_timer = has("sleep-timer");
     let lyrics_copy = has("lyrics-focus");
+    let zero_video = has("zero-video-mode");
+    let telemetry_block = has("telemetry-blocker");
+    let cinema_viz = has("cinema-visualizer");
+    let cmdk = has("command-palette");
+    let cover_zoom = has("cover-art-zoom");
     let eq_bridge = config.audio_eq_bridge;
     let reduced_motion = config.reduced_motion || config.motion_profile == "instant";
+    let auto_skip_json =
+        serde_json::to_string(&config.auto_skip_keywords).unwrap_or_else(|_| String::from("[]"));
 
     let theme_json =
         serde_json::to_string(&config.theme_id).unwrap_or_else(|_| String::from("\"\""));
@@ -2148,17 +2403,19 @@ pub fn generate_extensions_js_with_plugins(
     return playing;
   }};
 
-  // Reactive 5-bar Spectrum EQ (WASAPI SSE + smooth organic fallback)
+  // Reactive 5-bar Spectrum EQ + 24-band Cinema/Lyrics Canvas Visualizer (WASAPI SSE + fallback)
   let eqLiveBands = null;
+  let eqLiveBars24 = null;
   let eqLastDataTs = 0;
   let eqCurrent = [0.16, 0.16, 0.16, 0.16, 0.16];
+  let eqCurrent24 = new Array(24).fill(0.06);
   let eqSource = null;
   let eqBackoffMs = 5000;
   let eqReconnectTimer = null;
   let eqRafStarted = false;
 
   const connectEqBridge = () => {{
-    if (!{mini_eq} || !{eq_bridge} || typeof EventSource === "undefined") return;
+    if ((!{mini_eq} && !{cinema_viz}) || !{eq_bridge} || typeof EventSource === "undefined") return;
     if (eqSource) return;
     try {{
       const es = new EventSource(EQ_SSE_URL);
@@ -2172,6 +2429,9 @@ pub fn generate_extensions_js_with_plugins(
           if (Array.isArray(data.bands) && data.bands.length === 5) {{
             eqLiveBands = data.bands.map((v) => Math.max(0.12, Math.min(1, Number(v) || 0.12)));
             eqLastDataTs = performance.now();
+          }}
+          if (Array.isArray(data.bars24) && data.bars24.length === 24) {{
+            eqLiveBars24 = data.bars24.map((v) => Math.max(0.04, Math.min(1, Number(v) || 0.04)));
           }}
         }} catch (_) {{}}
       }};
@@ -2191,7 +2451,7 @@ pub fn generate_extensions_js_with_plugins(
   }};
 
   const startEqLoop = () => {{
-    if (eqRafStarted || !{mini_eq}) return;
+    if (eqRafStarted || (!{mini_eq} && !{cinema_viz})) return;
     eqRafStarted = true;
     const tick = (t) => {{
       const playing = detectPlayingState();
@@ -2226,6 +2486,52 @@ pub fn generate_extensions_js_with_plugins(
           if (bars[i]) {{
             bars[i].style.transform = `scaleY(${{eqCurrent[i].toFixed(3)}})`;
           }}
+        }}
+      }}
+      // 24-band Cinema & Lyrics canvas visualizer
+      if ({cinema_viz}) {{
+        const showViz =
+          document.documentElement.classList.contains("sourcetify-cinema-mode") ||
+          document.querySelectorAll('[data-testid="fullscreen-lyric"]').length > 0;
+        let canvas = document.querySelector(".sourcetify-cinema-viz");
+        if (showViz && document.body) {{
+          if (!canvas) {{
+            canvas = document.createElement("canvas");
+            canvas.className = "sourcetify-cinema-viz";
+            canvas.width = 760;
+            canvas.height = 76;
+            document.body.appendChild(canvas);
+          }}
+          const ctx = canvas.getContext("2d");
+          if (ctx) {{
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const accent = getComputedStyle(document.documentElement).getPropertyValue("--sourcetify-accent").trim() || "#7fe3c4";
+            ctx.fillStyle = accent;
+            const hasLive24 = eqLiveBars24 !== null && performance.now() - eqLastDataTs < 700;
+            const playing24 = detectPlayingState() || (hasLive24 && Math.max(...eqLiveBars24) > 0.05);
+            const gap = 8;
+            const bw = (canvas.width - gap * 23) / 24;
+            for (let i = 0; i < 24; i++) {{
+              let target = 0.04;
+              if (hasLive24 && Math.max(...eqLiveBars24) > 0.05) {{
+                target = eqLiveBars24[i];
+              }} else if (playing24 && !{reduced_motion}) {{
+                const p = t * 0.004 + i * 0.42;
+                target = Math.max(0.08, Math.min(0.9, 0.35 + 0.25 * Math.sin(p) + 0.16 * Math.cos(p * 1.9)));
+              }}
+              const lerp = target > eqCurrent24[i] ? 0.46 : 0.16;
+              eqCurrent24[i] += (target - eqCurrent24[i]) * lerp;
+              const h = Math.max(3, eqCurrent24[i] * (canvas.height - 6));
+              const x = i * (bw + gap);
+              const y = canvas.height - h;
+              ctx.beginPath();
+              if (ctx.roundRect) ctx.roundRect(x, y, bw, h, 4);
+              else ctx.rect(x, y, bw, h);
+              ctx.fill();
+            }}
+          }}
+        }} else if (canvas) {{
+          canvas.remove();
         }}
       }}
       window.requestAnimationFrame(tick);
@@ -2621,10 +2927,265 @@ button[data-testid="control-button-playpause"] {{
   window.__sourcetifyApi = sdk;
   window.Sourcetify = sdk;
 
+  // Telemetry & Analytics Blocker (never touches playback/auth endpoints)
+  if ({telemetry_block} && !window.__sourcetifyTelemetryBlocked) {{
+    window.__sourcetifyTelemetryBlocked = true;
+    const TELEMETRY_HOSTS = [
+      "event-sender",
+      "gabo-receiver-service",
+      "log2.spotify.com",
+      "pixel.spotify.com",
+      "pixel-static.spotify.com",
+      "adeventtracker.spotify.com"
+    ];
+    const isTelemetry = (u) => {{
+      const s = String(u || "");
+      return TELEMETRY_HOSTS.some((h) => s.includes(h));
+    }};
+    const _fetch = window.fetch;
+    if (typeof _fetch === "function") {{
+      window.fetch = function (input, init) {{
+        const url = typeof input === "string" ? input : input?.url;
+        if (isTelemetry(url)) {{
+          return Promise.resolve(new Response("", {{ status: 204 }}));
+        }}
+        return _fetch.apply(this, arguments);
+      }};
+    }}
+    const _open = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (method, url) {{
+      this._sfTelBlocked = isTelemetry(url);
+      if (this._sfTelBlocked) return;
+      return _open.apply(this, arguments);
+    }};
+    const _send = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.send = function () {{
+      if (this._sfTelBlocked) return;
+      return _send.apply(this, arguments);
+    }};
+    if (navigator.sendBeacon) {{
+      const _beacon = navigator.sendBeacon.bind(navigator);
+      navigator.sendBeacon = (url, data) => (isTelemetry(url) ? true : _beacon(url, data));
+    }}
+  }}
+
+  // Track Change Reporter (Local Listening Stats + Floating Mini-Player) & Auto-Skip
+  const AUTO_SKIP_KEYWORDS = {auto_skip_json};
+  let lastReportedTrackKey = "";
+  let lastAutoSkipTs = 0;
+
+  const syncTrackState = () => {{
+    const current = getCurrentTrack();
+    if (!current || !current.title) return;
+    const key = `${{current.title}}||${{current.artist}}`;
+    if (key === lastReportedTrackKey) return;
+    lastReportedTrackKey = key;
+
+    if ({eq_bridge} && typeof fetch === "function") {{
+      fetch("http://127.0.0.1:42913/track", {{
+        method: "POST",
+        headers: {{ "Content-Type": "application/json" }},
+        body: JSON.stringify(current)
+      }}).catch(() => {{}});
+    }}
+
+    if (Array.isArray(AUTO_SKIP_KEYWORDS) && AUTO_SKIP_KEYWORDS.length > 0 && Date.now() - lastAutoSkipTs > 3000) {{
+      const hay = `${{current.title}} ${{current.artist}}`.toLowerCase();
+      const hit = AUTO_SKIP_KEYWORDS.find((kw) => {{
+        const c = String(kw || "").trim().toLowerCase();
+        return c.length > 0 && hay.includes(c);
+      }});
+      if (hit) {{
+        const nextBtn = document.querySelector('button[data-testid="control-button-skip-forward"]');
+        if (nextBtn) {{
+          lastAutoSkipTs = Date.now();
+          showToast(`Auto-skipped (${{hit}}): ${{current.title}}`);
+          window.setTimeout(() => nextBtn.click(), 200);
+        }}
+      }}
+    }}
+  }};
+
+  // Zero-Video / Canvas Blocker
+  const pauseAndHideVideos = () => {{
+    if (!{zero_video}) return;
+    document.querySelectorAll("video").forEach((v) => {{
+      try {{
+        v.muted = true;
+        v.pause();
+        v.style.setProperty("display", "none", "important");
+      }} catch (_) {{}}
+    }});
+  }};
+
+  // HD Cover Art Lightbox
+  let coverZoomBound = false;
+  const openCoverLightbox = (src) => {{
+    if (!src) return;
+    const existing = document.querySelector(".sourcetify-cover-lightbox");
+    if (existing) existing.remove();
+    const hdSrc = src.replace("ab67616d00004851", "ab67616d0000b273").replace("ab67616d00001e02", "ab67616d0000b273");
+    const overlay = document.createElement("div");
+    overlay.className = "sourcetify-cover-lightbox";
+    const img = document.createElement("img");
+    img.src = hdSrc;
+    img.onerror = () => {{ img.src = src; }};
+    const actions = document.createElement("div");
+    actions.className = "sourcetify-cover-lightbox-actions";
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.textContent = "Copy Image URL";
+    copyBtn.addEventListener("click", (e) => {{
+      e.stopPropagation();
+      navigator.clipboard?.writeText(img.src).then(() => showToast("Cover URL copied")).catch(() => {{}});
+    }});
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.textContent = "Close";
+    closeBtn.addEventListener("click", () => overlay.remove());
+    actions.appendChild(copyBtn);
+    actions.appendChild(closeBtn);
+    overlay.appendChild(img);
+    overlay.appendChild(actions);
+    overlay.addEventListener("click", (e) => {{
+      if (e.target === overlay) overlay.remove();
+    }});
+    document.body.appendChild(overlay);
+  }};
+
+  const bindCoverZoom = () => {{
+    if (!{cover_zoom} || coverZoomBound) return;
+    coverZoomBound = true;
+    document.addEventListener("click", (ev) => {{
+      const hit = ev.target?.closest?.('[data-testid="now-playing-widget"] [data-testid="cover-art-image"], [data-testid="now-playing-widget-v2"] img, .sourcetify-npb-cover');
+      if (!hit) return;
+      const img = hit.tagName === "IMG" ? hit : hit.querySelector("img");
+      const src = img?.currentSrc || img?.src;
+      if (!src) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      openCoverLightbox(src);
+    }}, true);
+  }};
+
+  // Command Palette (Ctrl+K)
+  let cmdkBackdrop = null;
+  const closeCmdk = () => {{
+    if (cmdkBackdrop) {{
+      cmdkBackdrop.remove();
+      cmdkBackdrop = null;
+    }}
+  }};
+
+  const openCmdk = () => {{
+    if (cmdkBackdrop) {{
+      closeCmdk();
+      return;
+    }}
+    const navTo = (href) => {{
+      const link = document.querySelector(`a[href="${{href}}"]`);
+      if (link) link.click();
+    }};
+    const commands = [
+      {{ label: "Play / Pause", kbd: "Playback", run: () => document.querySelector('button[data-testid="control-button-playpause"]')?.click() }},
+      {{ label: "Next Track", kbd: "Playback", run: () => document.querySelector('button[data-testid="control-button-skip-forward"]')?.click() }},
+      {{ label: "Previous Track", kbd: "Playback", run: () => document.querySelector('button[data-testid="control-button-skip-back"]')?.click() }},
+      {{ label: "Go to Home", kbd: "Nav", run: () => navTo("/") }},
+      {{ label: "Go to Search", kbd: "Nav", run: () => navTo("/search") }},
+      {{ label: "Go to Liked Songs", kbd: "Nav", run: () => navTo("/collection/tracks") }},
+      {{ label: "Toggle Lyrics View", kbd: "View", run: () => document.querySelector('button[data-testid="lyrics-button"]')?.click() }},
+      {{ label: "Toggle Cinema Mode", kbd: "F11", run: () => document.documentElement.classList.toggle("sourcetify-cinema-mode") }},
+      {{ label: "Copy Current Track", kbd: "Ctrl+Shift+C", run: () => {{
+        const c = getCurrentTrack();
+        if (c) navigator.clipboard?.writeText(c.artist ? `${{c.title}} - ${{c.artist}}` : c.title).then(() => showToast("Track copied")).catch(() => {{}});
+      }} }},
+      {{ label: "Open Track on YouTube", kbd: "Web", run: () => {{
+        const c = getCurrentTrack();
+        if (c) window.open(`https://www.youtube.com/results?search_query=${{encodeURIComponent(`${{c.title}} ${{c.artist}}`)}}`, "_blank", "noopener");
+      }} }},
+      {{ label: "Open Lyrics on Genius", kbd: "Web", run: () => {{
+        const c = getCurrentTrack();
+        if (c) window.open(`https://genius.com/search?q=${{encodeURIComponent(`${{c.title}} ${{c.artist}}`)}}`, "_blank", "noopener");
+      }} }},
+      {{ label: "Open HD Cover Art", kbd: "View", run: () => {{
+        const img = getCurrentCoverImg();
+        if (img) openCoverLightbox(img.currentSrc || img.src);
+      }} }},
+    ];
+
+    const backdrop = document.createElement("div");
+    backdrop.className = "sourcetify-cmdk-backdrop";
+    const box = document.createElement("div");
+    box.className = "sourcetify-cmdk-box";
+    const input = document.createElement("input");
+    input.className = "sourcetify-cmdk-input";
+    input.placeholder = "Type a command or action…";
+    const list = document.createElement("div");
+    list.className = "sourcetify-cmdk-list";
+    let activeIdx = 0;
+    let filtered = commands;
+
+    const renderList = () => {{
+      list.innerHTML = "";
+      filtered.forEach((cmd, idx) => {{
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "sourcetify-cmdk-item";
+        btn.setAttribute("data-active", idx === activeIdx ? "true" : "false");
+        btn.innerHTML = `<span>${{cmd.label}}</span><span class="sourcetify-cmdk-kbd">${{cmd.kbd}}</span>`;
+        btn.addEventListener("click", () => {{
+          closeCmdk();
+          cmd.run();
+        }});
+        list.appendChild(btn);
+      }});
+    }};
+
+    input.addEventListener("input", () => {{
+      const q = input.value.trim().toLowerCase();
+      filtered = q ? commands.filter((c) => c.label.toLowerCase().includes(q) || c.kbd.toLowerCase().includes(q)) : commands;
+      activeIdx = 0;
+      renderList();
+    }});
+    input.addEventListener("keydown", (e) => {{
+      if (e.key === "Escape") {{
+        e.preventDefault();
+        closeCmdk();
+      }} else if (e.key === "ArrowDown") {{
+        e.preventDefault();
+        activeIdx = Math.min(filtered.length - 1, activeIdx + 1);
+        renderList();
+      }} else if (e.key === "ArrowUp") {{
+        e.preventDefault();
+        activeIdx = Math.max(0, activeIdx - 1);
+        renderList();
+      }} else if (e.key === "Enter" && filtered[activeIdx]) {{
+        e.preventDefault();
+        const chosen = filtered[activeIdx];
+        closeCmdk();
+        chosen.run();
+      }}
+    }});
+    backdrop.addEventListener("click", (e) => {{
+      if (e.target === backdrop) closeCmdk();
+    }});
+
+    box.appendChild(input);
+    box.appendChild(list);
+    backdrop.appendChild(box);
+    document.body.appendChild(backdrop);
+    cmdkBackdrop = backdrop;
+    renderList();
+    window.setTimeout(() => input.focus(), 0);
+  }};
+
   const ensureDomHooks = () => {{
     ensureRuntimeStyle();
     tagSpotifyDom();
     detectPlayingState();
+    syncTrackState();
+    pauseAndHideVideos();
+    bindCoverZoom();
     applyCoverEffects();
     syncVolumePill();
     mountSleepTimer();
@@ -2656,15 +3217,17 @@ button[data-testid="control-button-playpause"] {{
       }}
     }}
 
-    if ({mini_eq}) {{
-      const widget = document.querySelector('[data-testid="now-playing-widget"], [data-testid="now-playing-widget-v2"]');
-      if (widget && !widget.querySelector(".sourcetify-mini-eq")) {{
-        const eq = document.createElement("div");
-        eq.className = "sourcetify-mini-eq";
-        eq.setAttribute("aria-hidden", "true");
-        eq.setAttribute("data-mode", isCurrentlyPlaying ? "playing" : "paused");
-        eq.innerHTML = "<span></span><span></span><span></span><span></span><span></span>";
-        widget.appendChild(eq);
+    if ({mini_eq} || {cinema_viz}) {{
+      if ({mini_eq}) {{
+        const widget = document.querySelector('[data-testid="now-playing-widget"], [data-testid="now-playing-widget-v2"]');
+        if (widget && !widget.querySelector(".sourcetify-mini-eq")) {{
+          const eq = document.createElement("div");
+          eq.className = "sourcetify-mini-eq";
+          eq.setAttribute("aria-hidden", "true");
+          eq.setAttribute("data-mode", isCurrentlyPlaying ? "playing" : "paused");
+          eq.innerHTML = "<span></span><span></span><span></span><span></span><span></span>";
+          widget.appendChild(eq);
+        }}
       }}
       connectEqBridge();
       startEqLoop();
@@ -2743,6 +3306,11 @@ button[data-testid="control-button-playpause"] {{
       ev.preventDefault();
       document.documentElement.classList.toggle("sourcetify-cinema-mode");
     }}
+
+    if ({cmdk} && (ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") {{
+      ev.preventDefault();
+      openCmdk();
+    }}
   }});
 }})();
 "##,
@@ -2772,6 +3340,12 @@ button[data-testid="control-button-playpause"] {{
         volume_pill = volume_pill,
         sleep_timer = sleep_timer,
         lyrics_copy = lyrics_copy,
+        zero_video = zero_video,
+        telemetry_block = telemetry_block,
+        cinema_viz = cinema_viz,
+        cmdk = cmdk,
+        cover_zoom = cover_zoom,
+        auto_skip_json = auto_skip_json,
     )
 }
 
@@ -2818,7 +3392,8 @@ mod tests {
 
     #[test]
     fn generates_curated_customization_css_for_all_presets() {
-        assert_eq!(ALL_EXTENSIONS.len(), 18);
+        assert_eq!(ALL_EXTENSIONS.len(), 23);
+        assert_eq!(ALL_DEBLOAT_FLAGS.len(), 6);
         assert_eq!(ALL_PLAYER_BAR_STYLES.len(), 8);
         assert_eq!(ALL_BUTTON_STYLES.len(), 5);
         assert_eq!(ALL_PFP_FRAMES.len(), 6);
@@ -2878,6 +3453,10 @@ mod tests {
         assert!(js.contains("sourcetify-vol-pill"));
         assert!(js.contains("sourcetify-sleep-btn"));
         assert!(js.contains("sourcetify-copy-lyrics-btn"));
+        assert!(js.contains("sourcetify-cmdk-backdrop"));
+        assert!(js.contains("sourcetify-cinema-viz"));
+        assert!(js.contains("sourcetify-cover-lightbox"));
+        assert!(js.contains("event-sender"));
         assert!(!js.contains("sourcetify-profile-banner"));
         assert!(!js.contains("button[data-testid=\"play-button\"] > span"));
 

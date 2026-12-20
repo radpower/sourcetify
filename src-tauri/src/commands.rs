@@ -10,13 +10,16 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use sourcetify_patcher::{
-    ALL_BUTTON_STYLES, ALL_DENSITIES, ALL_EXTENSIONS, ALL_FONT_FAMILIES, ALL_MOTION_PROFILES,
-    ALL_PFP_FRAMES, ALL_PLAYER_BAR_STYLES, ALL_THEMES, BackupManifest, ElementStyleMeta,
-    ExtensionMeta, MotionProfileMeta, PatchApplyResult, PatcherConfig, PluginDiagnostic,
-    SaveUserExtensionInput, SavedProfile, SpotifyDetection, SpotifyInstallStatus, ThemeMeta,
-    UserExtensionInfo, audit_user_extension, default_backup_dir, default_config_path,
-    default_profiles_path, default_user_extensions_dir, delete_profile as delete_saved_profile,
-    list_profiles as list_saved_profiles, load_config, load_default_config, read_backup_manifest,
+    ALL_BUTTON_STYLES, ALL_DEBLOAT_FLAGS, ALL_DENSITIES, ALL_EXTENSIONS, ALL_FONT_FAMILIES,
+    ALL_MOTION_PROFILES, ALL_PFP_FRAMES, ALL_PLAYER_BAR_STYLES, ALL_THEMES, BackupManifest,
+    ElementStyleMeta, ExtensionMeta, ListeningStats, MotionProfileMeta, PatchApplyResult,
+    PatcherConfig, PluginDiagnostic, SaveUserExtensionInput, SavedProfile, SpotifyDetection,
+    SpotifyHealth, SpotifyInstallStatus, ThemeMeta, UserExtensionInfo, audit_user_extension,
+    clear_listening_stats as clear_stats_file, clear_spotify_cache as clear_cache_files,
+    default_backup_dir, default_config_path, default_profiles_path, default_stats_path,
+    default_user_extensions_dir, delete_profile as delete_saved_profile,
+    get_spotify_health as query_spotify_health, list_profiles as list_saved_profiles, load_config,
+    load_default_config, load_listening_stats, read_backup_manifest,
     save_config as save_patcher_config, save_default_config, save_profile as save_saved_profile,
 };
 use sourcetify_updater::{
@@ -27,13 +30,19 @@ use tauri::{AppHandle, Emitter, State};
 use tracing::{info, warn};
 
 use crate::audio_eq::{AudioBridgeStatus, AudioEqBridge};
+use crate::hotkeys::{
+    GlobalHotkeyManager, VK_MEDIA_NEXT_TRACK, VK_MEDIA_PLAY_PAUSE, VK_MEDIA_PREV_TRACK,
+    send_media_key,
+};
+use crate::startup::set_start_with_windows;
 
-/// Shared runtime state serializing file writes, audio bridge lifecycle, and tray exit flag.
+/// Shared runtime state serializing file writes, audio bridge lifecycle, hotkeys, and tray exit flag.
 #[derive(Clone, Default)]
 pub struct AppRuntimeState {
     io_lock: Arc<Mutex<()>>,
     verified_installer: Arc<Mutex<Option<PathBuf>>>,
     pub audio_bridge: Arc<AudioEqBridge>,
+    pub hotkeys: GlobalHotkeyManager,
     pub quitting: Arc<AtomicBool>,
 }
 
@@ -63,6 +72,7 @@ pub struct CatalogSnapshot {
     pub pfp_frames: Vec<ElementStyleMeta>,
     pub font_families: Vec<ElementStyleMeta>,
     pub densities: Vec<ElementStyleMeta>,
+    pub debloat_flags: Vec<ElementStyleMeta>,
 }
 
 impl CatalogSnapshot {
@@ -77,6 +87,7 @@ impl CatalogSnapshot {
             pfp_frames: ALL_PFP_FRAMES.to_vec(),
             font_families: ALL_FONT_FAMILIES.to_vec(),
             densities: ALL_DENSITIES.to_vec(),
+            debloat_flags: ALL_DEBLOAT_FLAGS.to_vec(),
         }
     }
 }
@@ -349,7 +360,7 @@ pub async fn set_custom_spotify_path(
     .map_err(|e| format!("failed to update custom Spotify path: {e}"))?
 }
 
-/// Persists [`PatcherConfig`] to `%LOCALAPPDATA%\Sourcetify\config.json`.
+/// Persists [`PatcherConfig`] to `%LOCALAPPDATA%\Sourcetify\config.json` and syncs native toggles.
 #[tauri::command]
 pub async fn save_config(
     runtime: State<'_, AppRuntimeState>,
@@ -357,10 +368,15 @@ pub async fn save_config(
 ) -> Result<PatcherConfig, String> {
     let io_lock = Arc::clone(&runtime.io_lock);
     let audio_bridge = Arc::clone(&runtime.audio_bridge);
+    let hotkeys = runtime.hotkeys.clone();
     tokio::task::spawn_blocking(move || {
         let _guard = lock_unpoisoned(&io_lock);
         save_default_config(&config).map_err(|e| e.to_string())?;
         audio_bridge.set_enabled(config.audio_eq_bridge);
+        hotkeys.set_enabled(config.global_hotkeys);
+        if let Err(err) = set_start_with_windows(config.start_with_windows) {
+            warn!(%err, "Failed to update Windows startup registry entry");
+        }
         Ok(config)
     })
     .await
@@ -848,6 +864,249 @@ pub fn get_audio_bridge_status(runtime: State<'_, AppRuntimeState>) -> AudioBrid
     runtime.audio_bridge.status()
 }
 
+/// Returns live Spotify Desktop RAM, process count, disk cache/storage size, and `prefs` limits.
+#[tauri::command]
+pub async fn get_spotify_health() -> Result<SpotifyHealth, String> {
+    tokio::task::spawn_blocking(|| {
+        let custom = load_default_config()
+            .ok()
+            .and_then(|c| normalize_optional_path(c.custom_spotify_path));
+        let det = sourcetify_patcher::detect_spotify(custom.as_deref().map(Path::new));
+        query_spotify_health(det.prefs_path.as_deref())
+    })
+    .await
+    .map_err(|e| format!("failed to read Spotify health: {e}"))
+}
+
+/// Safely clears Spotify Desktop's temporary cache & storage directories (returns freed bytes).
+#[tauri::command]
+pub async fn clear_spotify_cache() -> Result<u64, String> {
+    tokio::task::spawn_blocking(|| clear_cache_files().map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| format!("failed to clear Spotify cache: {e}"))?
+}
+
+/// Cleanly restarts Spotify Desktop to reclaim CEF memory bloat.
+#[tauri::command]
+pub async fn restart_spotify_clean() -> Result<(), String> {
+    tokio::task::spawn_blocking(|| {
+        let custom = load_default_config()
+            .ok()
+            .and_then(|c| normalize_optional_path(c.custom_spotify_path));
+        let det = sourcetify_patcher::detect_spotify(custom.as_deref().map(Path::new));
+        let _ = stop_spotify_if_running();
+        spawn_spotify_detached(&det)
+    })
+    .await
+    .map_err(|e| format!("failed to restart Spotify: {e}"))?
+}
+
+/// Applies the active Sourcetify patch temporarily WITHOUT community JS/CSS plugins (Safe Mode).
+#[tauri::command]
+pub async fn apply_patch_safe_mode(
+    runtime: State<'_, AppRuntimeState>,
+) -> Result<PatchResult, String> {
+    let io_lock = Arc::clone(&runtime.io_lock);
+    tokio::task::spawn_blocking(move || {
+        let _guard = lock_unpoisoned(&io_lock);
+        let mut cfg = load_default_config().map_err(|e| e.to_string())?;
+        cfg.enabled_user_extensions.clear();
+        let custom = normalize_optional_path(cfg.custom_spotify_path.clone());
+        let pre_det = sourcetify_patcher::detect_spotify(custom.as_deref().map(Path::new));
+        if pre_det.status != SpotifyInstallStatus::FoundOfficial {
+            return Err("official Spotify Desktop installation not found".into());
+        }
+        let was_running = stop_spotify_if_running();
+        let res = match sourcetify_patcher::apply_patch(&cfg) {
+            Ok(r) => r,
+            Err(err) => {
+                if was_running {
+                    let _ = spawn_spotify_detached(&pre_det);
+                }
+                return Err(err.to_string());
+            }
+        };
+        let spotify_restarted = if was_running {
+            spawn_spotify_detached(&res.detection).is_ok()
+        } else {
+            false
+        };
+        let mut out = PatchResult::from(res);
+        out.spotify_restarted = spotify_restarted;
+        Ok(out)
+    })
+    .await
+    .map_err(|e| format!("safe-mode patch failed: {e}"))?
+}
+
+/// Exports `config.json`, `profiles.json`, and community `extensions/` as raw `.zip` bytes.
+#[tauri::command]
+pub async fn export_backup_bundle() -> Result<Vec<u8>, String> {
+    tokio::task::spawn_blocking(|| {
+        use std::io::{Cursor, Write as _};
+        use zip::write::SimpleFileOptions;
+        use zip::{CompressionMethod, ZipWriter};
+
+        let mut buf = Cursor::new(Vec::new());
+        {
+            let mut w = ZipWriter::new(&mut buf);
+            let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+            if let Ok(cfg_path) = default_config_path()
+                && let Ok(bytes) = std::fs::read(&cfg_path)
+            {
+                w.start_file("config.json", opts)
+                    .map_err(|e| e.to_string())?;
+                w.write_all(&bytes).map_err(|e| e.to_string())?;
+            }
+            if let Ok(prof_path) = default_profiles_path()
+                && let Ok(bytes) = std::fs::read(&prof_path)
+            {
+                w.start_file("profiles.json", opts)
+                    .map_err(|e| e.to_string())?;
+                w.write_all(&bytes).map_err(|e| e.to_string())?;
+            }
+            if let Ok(ext_dir) = default_user_extensions_dir()
+                && let Ok(exts) = sourcetify_patcher::list_user_extensions(&ext_dir)
+                && let Ok(bytes) = serde_json::to_vec_pretty(&exts)
+            {
+                w.start_file("user_extensions.json", opts)
+                    .map_err(|e| e.to_string())?;
+                w.write_all(&bytes).map_err(|e| e.to_string())?;
+            }
+            w.finish().map_err(|e| e.to_string())?;
+        }
+        Ok(buf.into_inner())
+    })
+    .await
+    .map_err(|e| format!("failed to export backup bundle: {e}"))?
+}
+
+/// Validates and restores a Sourcetify backup `.zip` bundle (`config.json`, `profiles.json`, extensions).
+#[tauri::command]
+pub async fn import_backup_bundle(
+    runtime: State<'_, AppRuntimeState>,
+    bytes: Vec<u8>,
+) -> Result<SystemState, String> {
+    if bytes.len() > 8 * 1024 * 1024 {
+        return Err("backup bundle exceeds 8 MiB limit".into());
+    }
+    let io_lock = Arc::clone(&runtime.io_lock);
+    tokio::task::spawn_blocking(move || {
+        use std::io::{Cursor, Read as _};
+        use zip::ZipArchive;
+
+        let _guard = lock_unpoisoned(&io_lock);
+        let mut archive =
+            ZipArchive::new(Cursor::new(&bytes)).map_err(|e| format!("invalid backup zip: {e}"))?;
+
+        if let Ok(mut entry) = archive.by_name("config.json") {
+            let mut raw = String::new();
+            entry.read_to_string(&mut raw).map_err(|e| e.to_string())?;
+            let cfg: PatcherConfig =
+                serde_json::from_str(&raw).map_err(|e| format!("invalid config.json: {e}"))?;
+            save_default_config(&cfg).map_err(|e| e.to_string())?;
+        }
+
+        if let Ok(mut entry) = archive.by_name("profiles.json") {
+            let mut raw = String::new();
+            entry.read_to_string(&mut raw).map_err(|e| e.to_string())?;
+            let profiles: Vec<SavedProfile> =
+                serde_json::from_str(&raw).map_err(|e| format!("invalid profiles.json: {e}"))?;
+            let path = default_profiles_path().map_err(|e| e.to_string())?;
+            for p in profiles {
+                let _ = save_saved_profile(&path, &p.name, &p.config, Some(&p.id));
+            }
+        }
+
+        if let Ok(mut entry) = archive.by_name("user_extensions.json") {
+            let mut raw = String::new();
+            entry.read_to_string(&mut raw).map_err(|e| e.to_string())?;
+            let exts: Vec<UserExtensionInfo> = serde_json::from_str(&raw)
+                .map_err(|e| format!("invalid user_extensions.json: {e}"))?;
+            let dir = default_user_extensions_dir().map_err(|e| e.to_string())?;
+            for ext in exts {
+                let _ = sourcetify_patcher::save_user_extension(
+                    &dir,
+                    &SaveUserExtensionInput {
+                        id: ext.id,
+                        name: ext.name,
+                        version: ext.version,
+                        author: ext.author,
+                        description: ext.description,
+                        js_code: ext.js_code,
+                        css_code: ext.css_code,
+                    },
+                );
+            }
+        }
+
+        build_system_state_sync()
+    })
+    .await
+    .map_err(|e| format!("failed to import backup bundle: {e}"))?
+}
+
+/// Returns private local listening statistics aggregated from `%LOCALAPPDATA%\Sourcetify\stats.json`.
+#[tauri::command]
+pub async fn get_listening_stats() -> Result<ListeningStats, String> {
+    tokio::task::spawn_blocking(|| {
+        let path = default_stats_path().map_err(|e| e.to_string())?;
+        Ok(load_listening_stats(&path))
+    })
+    .await
+    .map_err(|e| format!("failed to load listening stats: {e}"))?
+}
+
+/// Clears all private local listening statistics.
+#[tauri::command]
+pub async fn clear_listening_stats() -> Result<(), String> {
+    tokio::task::spawn_blocking(|| {
+        let path = default_stats_path().map_err(|e| e.to_string())?;
+        clear_stats_file(&path).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("failed to clear listening stats: {e}"))?
+}
+
+/// Compact payload polled by the always-on-top Floating Mini-Player window.
+#[derive(Debug, Clone, Serialize)]
+pub struct MiniPlayerSnapshot {
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub bands: [f32; 5],
+    pub bars24: [f32; 24],
+    pub capturing: bool,
+}
+
+#[tauri::command]
+pub fn get_mini_player_snapshot(runtime: State<'_, AppRuntimeState>) -> MiniPlayerSnapshot {
+    let frame = runtime.audio_bridge.latest_frame();
+    let track = runtime.audio_bridge.current_track();
+    let st = runtime.audio_bridge.status();
+    MiniPlayerSnapshot {
+        title: track.as_ref().map(|(t, _)| t.clone()),
+        artist: track.map(|(_, a)| a),
+        bands: frame.bands,
+        bars24: frame.bars24,
+        capturing: st.capturing,
+    }
+}
+
+#[tauri::command]
+pub fn toggle_mini_player(app: AppHandle) -> Result<bool, String> {
+    crate::mini_player::toggle_mini_player(&app)
+}
+
+#[tauri::command]
+pub fn media_control(action: String) -> Result<(), String> {
+    match action.as_str() {
+        "playpause" => send_media_key(VK_MEDIA_PLAY_PAUSE),
+        "next" => send_media_key(VK_MEDIA_NEXT_TRACK),
+        "prev" => send_media_key(VK_MEDIA_PREV_TRACK),
+        _ => Err(format!("unknown media action: {action}")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -879,18 +1138,19 @@ mod tests {
     fn catalog_snapshot_exposes_all_v040_catalogs() {
         let cat = CatalogSnapshot::current();
         assert_eq!(cat.themes.len(), 14);
-        assert_eq!(cat.extensions.len(), 18);
+        assert_eq!(cat.extensions.len(), 23);
         assert_eq!(cat.motion_profiles.len(), 3);
         assert_eq!(cat.player_bar_styles.len(), 8);
         assert_eq!(cat.button_styles.len(), 5);
         assert_eq!(cat.pfp_frames.len(), 6);
         assert_eq!(cat.font_families.len(), 6);
         assert_eq!(cat.densities.len(), 3);
+        assert_eq!(cat.debloat_flags.len(), 6);
     }
 
     #[test]
     fn app_version_is_v050_and_matches_cargo_package() {
-        assert_eq!(get_app_version(), "0.6.1");
+        assert_eq!(get_app_version(), "0.7.0");
         assert_eq!(get_app_version(), env!("CARGO_PKG_VERSION"));
     }
 
@@ -901,7 +1161,7 @@ mod tests {
         let ext_dir = root.0.join("extensions");
 
         let initial = build_system_state_with(&cfg_path, &ext_dir, None).expect("initial state");
-        assert_eq!(initial.app_version, "0.6.1");
+        assert_eq!(initial.app_version, "0.7.0");
         assert!(initial.user_extensions.is_empty());
         assert!(initial.config.enabled_user_extensions.is_empty());
 

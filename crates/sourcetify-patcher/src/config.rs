@@ -109,6 +109,18 @@ pub struct PatcherConfig {
     pub minimize_to_tray: bool,
     #[serde(default = "default_true")]
     pub audio_eq_bridge: bool,
+    #[serde(default)]
+    pub debloat_flags: Vec<String>,
+    #[serde(default)]
+    pub auto_skip_keywords: Vec<String>,
+    #[serde(default)]
+    pub spotify_cache_limit_mb: Option<u32>,
+    #[serde(default)]
+    pub spotify_hardware_acceleration: Option<bool>,
+    #[serde(default)]
+    pub start_with_windows: bool,
+    #[serde(default)]
+    pub global_hotkeys: bool,
 }
 
 impl Default for PatcherConfig {
@@ -133,6 +145,12 @@ impl Default for PatcherConfig {
             custom_theme: None,
             minimize_to_tray: true,
             audio_eq_bridge: true,
+            debloat_flags: Vec::new(),
+            auto_skip_keywords: Vec::new(),
+            spotify_cache_limit_mb: None,
+            spotify_hardware_acceleration: None,
+            start_with_windows: false,
+            global_hotkeys: false,
         }
     }
 }

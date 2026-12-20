@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import {
   applyPatch,
+  applyPatchSafeMode,
   checkForUpdates,
   deleteProfile,
   deleteUserExtension,
@@ -84,6 +85,10 @@ function patchFingerprint(
     tracklist_density: cfg.tracklist_density,
     custom_theme: cfg.custom_theme,
     audio_eq_bridge: cfg.audio_eq_bridge,
+    debloat_flags: [...cfg.debloat_flags].sort(),
+    auto_skip_keywords: [...cfg.auto_skip_keywords],
+    spotify_cache_limit_mb: cfg.spotify_cache_limit_mb,
+    spotify_hardware_acceleration: cfg.spotify_hardware_acceleration,
   });
 }
 
@@ -561,7 +566,7 @@ export function App() {
         pushToast(
           "success",
           "Up to date",
-          `Sourcetify v${state?.app_version ?? "0.6.1"} is the latest release.`,
+          `Sourcetify v${state?.app_version ?? "0.7.0"} is the latest release.`,
         );
       } else if (status.kind === "available") {
         pushToast(
@@ -784,7 +789,7 @@ export function App() {
     <MotionConfig reducedMotion={reducedMotion ? "always" : "user"}>
       <div className="flex h-screen w-screen flex-col overflow-hidden bg-canvas text-fg">
         <Titlebar
-          appVersion={state?.app_version ?? "0.6.1"}
+          appVersion={state?.app_version ?? "0.7.0"}
           updateStatus={updateStatus}
           fpsHud={state?.config.fps_hud ?? false}
           onOpenUpdates={() => setActiveTab("settings")}
@@ -837,6 +842,31 @@ export function App() {
                       onApplyAntiLagPreset={() =>
                         void handleApplyAntiLagPreset()
                       }
+                      onApplySafeMode={() => {
+                        setBusyAction("patching");
+                        void applyPatchSafeMode()
+                          .then((res) => {
+                            setState((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    detection: res.detection,
+                                    backup: res.backup_manifest,
+                                  }
+                                : prev,
+                            );
+                            pushToast(
+                              "info",
+                              "Safe Mode applied",
+                              "Patched Spotify without community plugins.",
+                            );
+                          })
+                          .catch((err) =>
+                            pushToast("error", "Safe Mode failed", errorMessage(err)),
+                          )
+                          .finally(() => setBusyAction("idle"));
+                      }}
+                      onNotify={pushToast}
                       onOpenUrl={(url) => void handleOpenUrl(url)}
                       onNavigate={setActiveTab}
                     />
@@ -910,6 +940,26 @@ export function App() {
                     <ExtensionsView
                       extensions={state.catalog.extensions}
                       enabledExtensions={state.config.enabled_extensions}
+                      debloatCatalog={state.catalog.debloat_flags}
+                      debloatFlags={state.config.debloat_flags}
+                      autoSkipKeywords={state.config.auto_skip_keywords}
+                      onToggleDebloatFlag={(flagId) =>
+                        void persistConfig((cfg) => {
+                          const exists = cfg.debloat_flags.includes(flagId);
+                          return {
+                            ...cfg,
+                            debloat_flags: exists
+                              ? cfg.debloat_flags.filter((x) => x !== flagId)
+                              : [...cfg.debloat_flags, flagId],
+                          };
+                        })
+                      }
+                      onChangeAutoSkipKeywords={(auto_skip_keywords) =>
+                        void persistConfig((cfg) => ({
+                          ...cfg,
+                          auto_skip_keywords,
+                        }))
+                      }
                       userExtensions={state.user_extensions}
                       enabledUserExtensions={
                         state.config.enabled_user_extensions
@@ -1002,6 +1052,16 @@ export function App() {
                       onUpdateConfig={(patch) =>
                         void persistConfig((cfg) => ({ ...cfg, ...patch }))
                       }
+                      onBundleImported={(next) => {
+                        latestConfigRef.current = next.config;
+                        setState(next);
+                        void listProfiles().then(setProfiles).catch(() => {});
+                        pushToast(
+                          "success",
+                          "Backup bundle restored",
+                          "Config, profiles, and community plugins imported.",
+                        );
+                      }}
                       onOpenUrl={(url) => void handleOpenUrl(url)}
                     />
                   )}

@@ -14,7 +14,9 @@ import {
   Sliders,
 } from "lucide-react";
 import {
+  exportBackupBundle,
   getAudioBridgeStatus,
+  importBackupBundle,
   type AudioBridgeStatus,
   type PatcherConfig,
   type SystemState,
@@ -34,6 +36,7 @@ export interface SettingsUpdatesViewProps {
   onRestoreStock: () => void;
   onUpdateConfig: (patch: Partial<PatcherConfig>) => void;
   onOpenUrl: (url: string) => void;
+  onBundleImported?: (next: SystemState) => void;
 }
 
 function formatBytesMb(bytes: number): string {
@@ -134,6 +137,7 @@ export function SettingsUpdatesView({
   onRestoreStock,
   onUpdateConfig,
   onOpenUrl,
+  onBundleImported,
 }: SettingsUpdatesViewProps) {
   const { config, detection, backup, app_version, github_repo } = state;
   const reducedMotion = config.reduced_motion;
@@ -777,6 +781,127 @@ export function SettingsUpdatesView({
               onUpdateConfig({ sync_studio_theme: !config.sync_studio_theme })
             }
           />
+
+          <SwitchRow
+            label="Start Minimized with Windows"
+            description="Launch Sourcetify silently in the tray on Windows sign-in so auto-repatch and live EQ stay ready."
+            checked={config.start_with_windows}
+            reducedMotion={reducedMotion}
+            onToggle={() =>
+              onUpdateConfig({ start_with_windows: !config.start_with_windows })
+            }
+          />
+
+          <SwitchRow
+            label="Global Windows Media Hotkeys"
+            description="Ctrl+Alt+Space (Play/Pause), Ctrl+Alt+Left/Right (Prev/Next), Ctrl+Alt+M (Toggle Mini-Player)."
+            checked={config.global_hotkeys}
+            reducedMotion={reducedMotion}
+            onToggle={() =>
+              onUpdateConfig({ global_hotkeys: !config.global_hotkeys })
+            }
+          />
+
+          <div
+            className="grid gap-2.5 rounded-xl p-3.5 sm:grid-cols-2"
+            style={{ backgroundColor: "var(--raised)", border: "1px solid var(--line)" }}
+          >
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-fg">Spotify Cache Cap (prefs)</span>
+              <select
+                value={config.spotify_cache_limit_mb ?? ""}
+                onChange={(e) =>
+                  onUpdateConfig({
+                    spotify_cache_limit_mb: e.target.value ? Number(e.target.value) : null,
+                  })
+                }
+                className="rounded-lg px-2.5 py-1.5 text-xs text-fg outline-none"
+                style={{ backgroundColor: "var(--panel)", border: "1px solid var(--line-strong)" }}
+              >
+                <option value="">Default (Spotify managed)</option>
+                <option value="512">512 MB</option>
+                <option value="1024">1 GB</option>
+                <option value="2048">2 GB</option>
+                <option value="4096">4 GB</option>
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-fg">Spotify Hardware Accel (prefs)</span>
+              <select
+                value={
+                  config.spotify_hardware_acceleration === null
+                    ? ""
+                    : config.spotify_hardware_acceleration
+                      ? "true"
+                      : "false"
+                }
+                onChange={(e) =>
+                  onUpdateConfig({
+                    spotify_hardware_acceleration:
+                      e.target.value === "" ? null : e.target.value === "true",
+                  })
+                }
+                className="rounded-lg px-2.5 py-1.5 text-xs text-fg outline-none"
+                style={{ backgroundColor: "var(--panel)", border: "1px solid var(--line-strong)" }}
+              >
+                <option value="">Default (Spotify managed)</option>
+                <option value="true">Enabled (GPU)</option>
+                <option value="false">Disabled (CPU / Low-RAM)</option>
+              </select>
+            </label>
+          </div>
+
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl px-3.5 py-3"
+            style={{ backgroundColor: "var(--panel)", border: "1px solid var(--line)" }}
+          >
+            <div>
+              <div className="text-xs font-medium text-fg">Full Backup Bundle (.zip)</div>
+              <div className="text-[11px] text-muted">Config, profiles, and community plugins.</div>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  void exportBackupBundle().then((arr) => {
+                    if (arr.length === 0) return;
+                    const blob = new Blob([new Uint8Array(arr)], { type: "application/zip" });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = "sourcetify-backup.zip";
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  });
+                }}
+                className="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium text-fg"
+                style={{ backgroundColor: "var(--raised)", border: "1px solid var(--line-strong)" }}
+              >
+                Export .zip
+              </button>
+              <label
+                className="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium text-fg"
+                style={{ backgroundColor: "var(--raised)", border: "1px solid var(--line-strong)" }}
+              >
+                Import .zip
+                <input
+                  type="file"
+                  accept=".zip"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    void file
+                      .arrayBuffer()
+                      .then((ab) => importBackupBundle(Array.from(new Uint8Array(ab))))
+                      .then((next) => onBundleImported?.(next));
+                  }}
+                />
+              </label>
+            </div>
+          </div>
 
           <div
             className="mt-auto flex items-center justify-between gap-3 rounded-xl px-3.5 py-3"

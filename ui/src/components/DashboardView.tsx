@@ -9,16 +9,31 @@ import {
   Download,
   ExternalLink,
   FolderOpen,
+  HardDrive,
   Layers,
   Palette,
+  PictureInPicture2,
   Play,
   RefreshCw,
   RotateCcw,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Trash2,
   Zap,
 } from "lucide-react";
-import type { StudioTab, SystemState } from "../lib/tauri";
+import {
+  clearListeningStats,
+  clearSpotifyCache,
+  getListeningStats,
+  getSpotifyHealth,
+  restartSpotifyClean,
+  toggleMiniPlayer,
+  type ListeningStats,
+  type SpotifyHealth,
+  type StudioTab,
+  type SystemState,
+} from "../lib/tauri";
 import {
   BENTO_ITEM,
   BENTO_STAGGER,
@@ -37,8 +52,10 @@ export interface DashboardViewProps {
   onLaunchSpotify: () => void;
   onSetCustomPath: (path: string | null) => void;
   onApplyAntiLagPreset: () => void;
+  onApplySafeMode?: () => void;
   onOpenUrl: (url: string) => void;
   onNavigate: (tab: StudioTab) => void;
+  onNotify?: (level: "info" | "success" | "warning" | "error", title: string, message: string) => void;
 }
 
 const OFFICIAL_SPOTIFY_WINDOWS_URL =
@@ -67,8 +84,10 @@ export function DashboardView({
   onLaunchSpotify,
   onSetCustomPath,
   onApplyAntiLagPreset,
+  onApplySafeMode,
   onOpenUrl,
   onNavigate,
+  onNotify,
 }: DashboardViewProps) {
   const { config, detection, backup, catalog } = state;
   const reducedMotion = config.reduced_motion;
@@ -77,6 +96,24 @@ export function DashboardView({
   const [customPathDraft, setCustomPathDraft] = useState(
     config.custom_spotify_path ?? "",
   );
+  const [health, setHealth] = useState<SpotifyHealth | null>(null);
+  const [stats, setStats] = useState<ListeningStats | null>(null);
+  const [clearingCache, setClearingCache] = useState(false);
+
+  const refreshHealthAndStats = () => {
+    void getSpotifyHealth()
+      .then(setHealth)
+      .catch(() => {});
+    void getListeningStats()
+      .then(setStats)
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    refreshHealthAndStats();
+    const timer = window.setInterval(refreshHealthAndStats, 6000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     setCustomPathDraft(config.custom_spotify_path ?? "");
@@ -736,6 +773,197 @@ export function DashboardView({
           )}
         </motion.button>
       </motion.section>
+
+      {/* Spotify Health, Optimizer & Local Listening Stats */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <motion.section
+          variants={reducedMotion ? undefined : BENTO_ITEM}
+          className="bento-card flex flex-col gap-4 p-5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <HardDrive className="h-4 w-4" style={{ color: "var(--accent)" }} />
+              <h2 className="font-brand text-sm font-semibold text-fg">
+                Spotify Health & Optimizer
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={refreshHealthAndStats}
+              className="cursor-pointer rounded-lg p-1 text-muted hover:text-fg"
+              aria-label="Refresh health"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5">
+            <div className="rounded-xl p-3" style={{ backgroundColor: "var(--raised)", border: "1px solid var(--line)" }}>
+              <div className="text-[10px] uppercase tracking-wider text-muted">RAM Usage</div>
+              <div className="mt-1 font-mono text-base font-semibold text-fg tabular-nums">
+                {health?.running ? `${health.ram_mb} MB` : "Closed"}
+              </div>
+              <div className="font-mono text-[10px] text-faint">
+                {health?.running ? `${health.process_count} proc` : "—"}
+              </div>
+            </div>
+            <div className="rounded-xl p-3" style={{ backgroundColor: "var(--raised)", border: "1px solid var(--line)" }}>
+              <div className="text-[10px] uppercase tracking-wider text-muted">Disk Cache</div>
+              <div className="mt-1 font-mono text-base font-semibold text-fg tabular-nums">
+                {health
+                  ? `${((health.cache_bytes + health.storage_bytes) / (1024 * 1024)).toFixed(0)} MB`
+                  : "—"}
+              </div>
+              <div className="font-mono text-[10px] text-faint">
+                {health?.cache_limit_mb ? `Cap ${health.cache_limit_mb} MB` : "Unlimited"}
+              </div>
+            </div>
+            <div className="rounded-xl p-3" style={{ backgroundColor: "var(--raised)", border: "1px solid var(--line)" }}>
+              <div className="text-[10px] uppercase tracking-wider text-muted">HW Accel</div>
+              <div className="mt-1 font-mono text-base font-semibold text-fg">
+                {health?.hardware_acceleration === false
+                  ? "Off"
+                  : health?.hardware_acceleration === true
+                    ? "On"
+                    : "Stock"}
+              </div>
+              <div className="font-mono text-[10px] text-faint">prefs</div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={clearingCache}
+              onClick={() => {
+                setClearingCache(true);
+                void clearSpotifyCache()
+                  .then((bytes) => {
+                    const mb = (bytes / (1024 * 1024)).toFixed(1);
+                    onNotify?.("success", "Cache cleared", `Freed ${mb} MB without logging you out.`);
+                    refreshHealthAndStats();
+                  })
+                  .catch((e) => onNotify?.("error", "Cache clear failed", String(e)))
+                  .finally(() => setClearingCache(false));
+              }}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold disabled:opacity-50"
+              style={{ backgroundColor: "var(--raised)", color: "var(--fg)", border: "1px solid var(--line-strong)" }}
+            >
+              <Trash2 className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+              {clearingCache ? "Clearing…" : "Clear Cache"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                void restartSpotifyClean()
+                  .then(() => {
+                    onNotify?.("info", "Spotify restarted", "Reclaimed CEF memory cleanly.");
+                    window.setTimeout(refreshHealthAndStats, 1500);
+                  })
+                  .catch((e) => onNotify?.("error", "Restart failed", String(e)));
+              }}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold"
+              style={{ backgroundColor: "var(--raised)", color: "var(--fg)", border: "1px solid var(--line-strong)" }}
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Restart Clean
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                void toggleMiniPlayer().catch((e) =>
+                  onNotify?.("error", "Mini-Player failed", String(e)),
+                );
+              }}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold"
+              style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)", border: "1px solid var(--line-strong)" }}
+            >
+              <PictureInPicture2 className="h-3.5 w-3.5" />
+              Mini-Player
+            </button>
+
+            {onApplySafeMode && (
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={onApplySafeMode}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold disabled:opacity-50"
+                style={{ backgroundColor: "var(--raised)", color: "var(--warn)", border: "1px solid var(--line)" }}
+              >
+                <ShieldAlert className="h-3.5 w-3.5" />
+                Safe Mode Patch
+              </button>
+            )}
+          </div>
+        </motion.section>
+
+        <motion.section
+          variants={reducedMotion ? undefined : BENTO_ITEM}
+          className="bento-card flex flex-col gap-3 p-5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Disc3 className="h-4 w-4" style={{ color: "var(--accent)" }} />
+              <h2 className="font-brand text-sm font-semibold text-fg">
+                Local Listening Stats
+              </h2>
+              <span className="rounded-full bg-white/5 px-2 py-0.5 font-mono text-[10px] text-muted">
+                100% private
+              </span>
+            </div>
+            {(stats?.total_plays ?? 0) > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  void clearListeningStats().then(() => {
+                    onNotify?.("info", "Stats cleared", "Removed local listening history.");
+                    refreshHealthAndStats();
+                  });
+                }}
+                className="cursor-pointer text-[11px] text-muted hover:text-bad"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="rounded-xl p-3" style={{ backgroundColor: "var(--raised)", border: "1px solid var(--line)" }}>
+              <div className="text-[10px] uppercase tracking-wider text-muted">Today</div>
+              <div className="mt-1 font-mono text-lg font-semibold text-fg tabular-nums">
+                {stats?.plays_today ?? 0} plays
+              </div>
+            </div>
+            <div className="rounded-xl p-3" style={{ backgroundColor: "var(--raised)", border: "1px solid var(--line)" }}>
+              <div className="text-[10px] uppercase tracking-wider text-muted">All-Time Local</div>
+              <div className="mt-1 font-mono text-lg font-semibold text-fg tabular-nums">
+                {stats?.total_plays ?? 0} plays
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-1.5 text-xs">
+            <div className="flex items-center justify-between gap-2 rounded-lg px-3 py-2" style={{ backgroundColor: "var(--panel)", border: "1px solid var(--line)" }}>
+              <span className="text-muted">Top Artist</span>
+              <span className="truncate font-semibold text-fg">
+                {stats?.top_artists[0]
+                  ? `${stats.top_artists[0][0]} (${stats.top_artists[0][1]})`
+                  : "Play tracks in Spotify"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 rounded-lg px-3 py-2" style={{ backgroundColor: "var(--panel)", border: "1px solid var(--line)" }}>
+              <span className="text-muted">Top Track</span>
+              <span className="truncate font-semibold text-fg">
+                {stats?.top_tracks[0]
+                  ? `${stats.top_tracks[0][0]} (${stats.top_tracks[0][1]})`
+                  : "—"}
+              </span>
+            </div>
+          </div>
+        </motion.section>
+      </div>
     </motion.div>
   );
 }

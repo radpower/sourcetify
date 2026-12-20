@@ -1,20 +1,35 @@
-//! Demand-driven Windows WASAPI Loopback -> 1024-pt FFT + Adaptive AGC SSE bridge (`127.0.0.1:42913`).
-//!
-//! Spawns audio capture only while at least one Spotify SSE client is connected,
-//! stopping 3 seconds after the last client disconnects (0% idle CPU).
+//! Demand-driven Windows WASAPI Loopback -> 1024-pt FFT (5-band + 24-band) + Adaptive AGC SSE bridge
+//! and local track change receiver (`127.0.0.1:42913`).
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use sourcetify_patcher::{default_stats_path, record_track_play};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 use tracing::{info, warn};
 
-/// Localhost loopback port served to Spotify Desktop's `EventSource`.
+/// Localhost loopback port served to Spotify Desktop's `EventSource` and track reporter.
 pub const EQ_BRIDGE_PORT: u16 = 42913;
+
+/// Combined 5-band (mini-pill) and 24-band (cinema/lyrics/mini-player) spectrum snapshot.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct AudioFrame {
+    pub bands: [f32; 5],
+    pub bars24: [f32; 24],
+}
+
+impl Default for AudioFrame {
+    fn default() -> Self {
+        Self {
+            bands: [0.0; 5],
+            bars24: [0.0; 24],
+        }
+    }
+}
 
 /// Serializable status snapshot returned to the Sourcetify Studio UI.
 #[derive(Debug, Clone, Serialize)]
@@ -26,6 +41,13 @@ pub struct AudioBridgeStatus {
     pub capturing: bool,
 }
 
+#[derive(Debug, Deserialize)]
+struct TrackReport {
+    title: String,
+    #[serde(default)]
+    artist: String,
+}
+
 /// Shared state driving the loopback SSE server and demand-driven WASAPI thread.
 pub struct AudioEqBridge {
     enabled: AtomicBool,
@@ -33,8 +55,9 @@ pub struct AudioEqBridge {
     capturing: AtomicBool,
     shutdown: AtomicBool,
     connected_clients: AtomicUsize,
-    bands_tx: watch::Sender<[f32; 5]>,
-    bands_rx: watch::Receiver<[f32; 5]>,
+    frame_tx: watch::Sender<AudioFrame>,
+    frame_rx: watch::Receiver<AudioFrame>,
+    current_track: Mutex<Option<(String, String)>>,
 }
 
 impl Default for AudioEqBridge {
@@ -46,22 +69,23 @@ impl Default for AudioEqBridge {
 impl AudioEqBridge {
     #[must_use]
     pub fn new(enabled: bool) -> Self {
-        let (bands_tx, bands_rx) = watch::channel([0.0f32; 5]);
+        let (frame_tx, frame_rx) = watch::channel(AudioFrame::default());
         Self {
             enabled: AtomicBool::new(enabled),
             running: AtomicBool::new(false),
             capturing: AtomicBool::new(false),
             shutdown: AtomicBool::new(false),
             connected_clients: AtomicUsize::new(0),
-            bands_tx,
-            bands_rx,
+            frame_tx,
+            frame_rx,
+            current_track: Mutex::new(None),
         }
     }
 
     pub fn set_enabled(&self, enabled: bool) {
         self.enabled.store(enabled, Ordering::Relaxed);
         if !enabled {
-            let _ = self.bands_tx.send([0.0f32; 5]);
+            let _ = self.frame_tx.send(AudioFrame::default());
         }
     }
 
@@ -75,6 +99,32 @@ impl AudioEqBridge {
     }
 
     #[must_use]
+    pub fn latest_frame(&self) -> AudioFrame {
+        *self.frame_rx.borrow()
+    }
+
+    #[must_use]
+    pub fn current_track(&self) -> Option<(String, String)> {
+        self.current_track
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    fn set_current_track(&self, title: String, artist: String) {
+        let mut guard = self
+            .current_track
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *guard = Some((title.clone(), artist.clone()));
+        drop(guard);
+
+        if let Ok(path) = default_stats_path() {
+            let _ = record_track_play(&path, &title, &artist);
+        }
+    }
+
+    #[must_use]
     pub fn status(&self) -> AudioBridgeStatus {
         AudioBridgeStatus {
             enabled: self.enabled.load(Ordering::Relaxed),
@@ -85,7 +135,7 @@ impl AudioEqBridge {
         }
     }
 
-    /// Starts the `127.0.0.1:42913` SSE server and demand-driven capture supervisor.
+    /// Starts the `127.0.0.1:42913` SSE + track-stats server and demand-driven capture supervisor.
     pub fn start(self: &Arc<Self>) {
         let bridge = Arc::clone(self);
         tauri::async_runtime::spawn(async move {
@@ -130,7 +180,7 @@ impl AudioEqBridge {
 }
 
 async fn handle_client(bridge: Arc<AudioEqBridge>, mut stream: TcpStream) -> std::io::Result<()> {
-    let mut req_buf = [0u8; 1024];
+    let mut req_buf = [0u8; 2048];
     let n = tokio::time::timeout(Duration::from_secs(3), stream.read(&mut req_buf))
         .await
         .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "read timeout"))??;
@@ -143,8 +193,24 @@ async fn handle_client(bridge: Arc<AudioEqBridge>, mut stream: TcpStream) -> std
     if first_line.starts_with("OPTIONS ") {
         let resp = "HTTP/1.1 204 No Content\r\n\
                     Access-Control-Allow-Origin: *\r\n\
-                    Access-Control-Allow-Methods: GET, OPTIONS\r\n\
+                    Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n\
                     Access-Control-Allow-Headers: Content-Type\r\n\
+                    Content-Length: 0\r\n\
+                    Connection: close\r\n\r\n";
+        stream.write_all(resp.as_bytes()).await?;
+        return Ok(());
+    }
+
+    if first_line.starts_with("POST /track ") {
+        if let Some((_, body)) = req.split_once("\r\n\r\n")
+            && body.len() <= 1024
+            && let Ok(report) = serde_json::from_str::<TrackReport>(body.trim())
+            && !report.title.trim().is_empty()
+        {
+            bridge.set_current_track(report.title, report.artist);
+        }
+        let resp = "HTTP/1.1 204 No Content\r\n\
+                    Access-Control-Allow-Origin: *\r\n\
                     Content-Length: 0\r\n\
                     Connection: close\r\n\r\n";
         stream.write_all(resp.as_bytes()).await?;
@@ -193,7 +259,7 @@ async fn handle_client(bridge: Arc<AudioEqBridge>, mut stream: TcpStream) -> std
 
     bridge.connected_clients.fetch_add(1, Ordering::Relaxed);
     let _guard = ClientGuard(Arc::clone(&bridge));
-    let mut rx = bridge.bands_rx.clone();
+    let mut rx = bridge.frame_rx.clone();
     let mut interval = tokio::time::interval(Duration::from_millis(33)); // ~30Hz
 
     loop {
@@ -201,11 +267,18 @@ async fn handle_client(bridge: Arc<AudioEqBridge>, mut stream: TcpStream) -> std
         if bridge.shutdown.load(Ordering::Relaxed) {
             break;
         }
-        let bands = *rx.borrow_and_update();
+        let frame = *rx.borrow_and_update();
         let active = bridge.enabled.load(Ordering::Relaxed);
+        let mut bars24_str = String::with_capacity(144);
+        for (i, &val) in frame.bars24.iter().enumerate() {
+            if i > 0 {
+                bars24_str.push(',');
+            }
+            bars24_str.push_str(&format!("{val:.3}"));
+        }
         let payload = format!(
-            "data: {{\"bands\":[{:.3},{:.3},{:.3},{:.3},{:.3}],\"active\":{}}}\n\n",
-            bands[0], bands[1], bands[2], bands[3], bands[4], active
+            "data: {{\"bands\":[{:.3},{:.3},{:.3},{:.3},{:.3}],\"bars24\":[{bars24_str}],\"active\":{active}}}\n\n",
+            frame.bands[0], frame.bands[1], frame.bands[2], frame.bands[3], frame.bands[4]
         );
         if stream.write_all(payload.as_bytes()).await.is_err() {
             break;
@@ -218,16 +291,15 @@ async fn handle_client(bridge: Arc<AudioEqBridge>, mut stream: TcpStream) -> std
 const FFT_SIZE: usize = 1024;
 const FFT_HOP: usize = 512;
 
-/// Pure-Rust 1024-point iterative Cooley-Tukey radix-2 FFT with adaptive AGC.
-///
-/// Even very quiet Windows/Spotify volumes (~5%, amplitude `0.005`) produce vivid,
-/// proportional 5-band spectrum levels while true silence decays cleanly to zero.
+/// Pure-Rust 1024-point iterative Cooley-Tukey radix-2 FFT producing both 5-band and 24-band
+/// logarithmically-spaced spectrum frames with adaptive AGC.
 struct FftAnalyzer {
     sample_rate: f32,
     window: [f32; FFT_SIZE],
     filled: usize,
     since_hop: usize,
-    envelope: [f32; 5],
+    envelope5: [f32; 5],
+    envelope24: [f32; 24],
     rolling_peak: f32,
     hann: [f32; FFT_SIZE],
 }
@@ -244,13 +316,14 @@ impl FftAnalyzer {
             window: [0.0; FFT_SIZE],
             filled: 0,
             since_hop: 0,
-            envelope: [0.0; 5],
+            envelope5: [0.0; 5],
+            envelope24: [0.0; 24],
             rolling_peak: 0.0005,
             hann,
         }
     }
 
-    fn push_sample(&mut self, sample: f32) -> Option<[f32; 5]> {
+    fn push_sample(&mut self, sample: f32) -> Option<AudioFrame> {
         if self.filled < FFT_SIZE {
             self.window[self.filled] = sample;
             self.filled += 1;
@@ -258,10 +331,9 @@ impl FftAnalyzer {
                 return None;
             }
             self.since_hop = 0;
-            return Some(self.compute_bands());
+            return Some(self.compute_frame());
         }
 
-        // Sliding window ring update.
         self.window.rotate_left(1);
         self.window[FFT_SIZE - 1] = sample;
         self.since_hop += 1;
@@ -269,22 +341,30 @@ impl FftAnalyzer {
             return None;
         }
         self.since_hop = 0;
-        Some(self.compute_bands())
+        Some(self.compute_frame())
     }
 
-    fn compute_bands(&mut self) -> [f32; 5] {
-        // Compute time-domain RMS for true-silence gating.
+    fn compute_frame(&mut self) -> AudioFrame {
         let sum_sq: f32 = self.window.iter().map(|&s| s * s).sum();
         let frame_rms = (sum_sq / FFT_SIZE as f32).sqrt();
         if frame_rms < 0.00012 {
             self.rolling_peak = (self.rolling_peak * 0.985).max(0.0005);
-            for env in &mut self.envelope {
-                *env *= 0.72;
-                if *env < 0.01 {
-                    *env = 0.0;
+            for e in &mut self.envelope5 {
+                *e *= 0.72;
+                if *e < 0.01 {
+                    *e = 0.0;
                 }
             }
-            return self.envelope;
+            for e in &mut self.envelope24 {
+                *e *= 0.74;
+                if *e < 0.01 {
+                    *e = 0.0;
+                }
+            }
+            return AudioFrame {
+                bands: self.envelope5,
+                bars24: self.envelope24,
+            };
         }
 
         let mut re = [0.0f32; FFT_SIZE];
@@ -292,59 +372,90 @@ impl FftAnalyzer {
         for i in 0..FFT_SIZE {
             re[i] = self.window[i] * self.hann[i];
         }
-
         fft_in_place(&mut re, &mut im);
 
         let bin_hz = self.sample_rate / FFT_SIZE as f32;
-        let band_ranges: [(f32, f32, f32); 5] = [
-            (45.0, 140.0, 1.00),   // Sub-bass
-            (140.0, 380.0, 1.08),  // Bass
-            (380.0, 1000.0, 1.25), // Low-mid
-            (1000.0, 2800.0, 1.5), // High-mid / vocals
-            (2800.0, 9000.0, 1.8), // Treble / percussion
+        let half = FFT_SIZE / 2;
+        let band5_ranges: [(f32, f32, f32); 5] = [
+            (45.0, 140.0, 1.00),
+            (140.0, 380.0, 1.08),
+            (380.0, 1000.0, 1.25),
+            (1000.0, 2800.0, 1.5),
+            (2800.0, 9000.0, 1.8),
         ];
 
-        let half = FFT_SIZE / 2;
-        let mut raw_bands = [0.0f32; 5];
+        let mut raw5 = [0.0f32; 5];
         let mut frame_peak = 0.0f32;
-
-        for (b_idx, &(f_lo, f_hi, boost)) in band_ranges.iter().enumerate() {
+        for (idx, &(f_lo, f_hi, boost)) in band5_ranges.iter().enumerate() {
             let k_lo = ((f_lo / bin_hz).floor() as usize).clamp(1, half - 1);
             let k_hi = ((f_hi / bin_hz).ceil() as usize).clamp(k_lo + 1, half);
             let mut acc = 0.0f32;
-            let count = (k_hi - k_lo) as f32;
             for k in k_lo..k_hi {
                 acc += re[k] * re[k] + im[k] * im[k];
             }
-            let rms = (acc / count).sqrt() / (FFT_SIZE as f32 * 0.25);
-            let boosted = rms * boost;
-            raw_bands[b_idx] = boosted;
-            if boosted > frame_peak {
-                frame_peak = boosted;
+            let rms = (acc / (k_hi - k_lo) as f32).sqrt() / (FFT_SIZE as f32 * 0.25);
+            let v = rms * boost;
+            raw5[idx] = v;
+            if v > frame_peak {
+                frame_peak = v;
             }
         }
 
-        // Adaptive AGC: tracks recent loudness smoothly so quiet playback stays lively.
+        let mut raw24 = [0.0f32; 24];
+        let f_min = 45.0f32;
+        let f_max = 12_000.0f32;
+        let ratio_total = f_max / f_min;
+        for (idx, slot) in raw24.iter_mut().enumerate() {
+            let t0 = idx as f32 / 24.0;
+            let t1 = (idx + 1) as f32 / 24.0;
+            let f_lo = f_min * ratio_total.powf(t0);
+            let f_hi = f_min * ratio_total.powf(t1);
+            let k_lo = ((f_lo / bin_hz).floor() as usize).clamp(1, half - 1);
+            let k_hi = ((f_hi / bin_hz).ceil() as usize).clamp(k_lo + 1, half);
+            let mut acc = 0.0f32;
+            for k in k_lo..k_hi {
+                acc += re[k] * re[k] + im[k] * im[k];
+            }
+            let rms = (acc / (k_hi - k_lo) as f32).sqrt() / (FFT_SIZE as f32 * 0.25);
+            let boost = 1.0 + t0 * 1.15;
+            let v = rms * boost;
+            *slot = v;
+            if v > frame_peak {
+                frame_peak = v;
+            }
+        }
+
         self.rolling_peak = (self.rolling_peak * 0.992).max(frame_peak).max(0.0005);
 
-        let mut out = [0.0f32; 5];
-        for (idx, &val) in raw_bands.iter().enumerate() {
-            let ratio = (val / self.rolling_peak).clamp(0.0, 1.0);
-            let shaped = ratio.sqrt().clamp(0.0, 1.0);
-            let prev = self.envelope[idx];
-            let next = if shaped > prev {
+        for (idx, &val) in raw5.iter().enumerate() {
+            let shaped = (val / self.rolling_peak).clamp(0.0, 1.0).sqrt();
+            let prev = self.envelope5[idx];
+            self.envelope5[idx] = if shaped > prev {
                 prev + (shaped - prev) * 0.68
             } else {
                 prev * 0.76
-            };
-            self.envelope[idx] = next.clamp(0.0, 1.0);
-            out[idx] = self.envelope[idx];
+            }
+            .clamp(0.0, 1.0);
         }
-        out
+
+        for (idx, &val) in raw24.iter().enumerate() {
+            let shaped = (val / self.rolling_peak).clamp(0.0, 1.0).sqrt();
+            let prev = self.envelope24[idx];
+            self.envelope24[idx] = if shaped > prev {
+                prev + (shaped - prev) * 0.65
+            } else {
+                prev * 0.78
+            }
+            .clamp(0.0, 1.0);
+        }
+
+        AudioFrame {
+            bands: self.envelope5,
+            bars24: self.envelope24,
+        }
     }
 }
 
-/// Iterative Cooley-Tukey radix-2 FFT (power-of-two slice length).
 fn fft_in_place(re: &mut [f32; FFT_SIZE], im: &mut [f32; FFT_SIZE]) {
     let n = FFT_SIZE;
     let mut j = 0usize;
@@ -406,7 +517,7 @@ fn run_capture_supervisor(bridge: Arc<AudioEqBridge>) {
             warn!(error = %err, "WASAPI loopback capture stopped");
         }
         bridge.capturing.store(false, Ordering::Relaxed);
-        let _ = bridge.bands_tx.send([0.0f32; 5]);
+        let _ = bridge.frame_tx.send(AudioFrame::default());
         std::thread::sleep(Duration::from_millis(500));
     }
 }
@@ -469,11 +580,10 @@ fn run_wasapi_loopback(bridge: &AudioEqBridge) -> windows::core::Result<()> {
                 || (tag == WAVE_FORMAT_EXTENSIBLE && bits == 32);
             let is_pcm16 = tag == WAVE_FORMAT_PCM && bits == 16;
 
-            let buffer_duration_100ns = 400_000; // 40ms
             let init_res = audio_client.Initialize(
                 AUDCLNT_SHAREMODE_SHARED,
                 AUDCLNT_STREAMFLAGS_LOOPBACK,
-                buffer_duration_100ns,
+                400_000,
                 0,
                 mix_format_ptr,
                 None,
@@ -543,9 +653,8 @@ fn run_wasapi_loopback(bridge: &AudioEqBridge) -> windows::core::Result<()> {
                             );
                             for frame in slice.chunks_exact(channels) {
                                 let sum: f32 = frame.iter().copied().sum();
-                                let mono = sum / channels as f32;
-                                if let Some(bands) = analyzer.push_sample(mono) {
-                                    let _ = bridge.bands_tx.send(bands);
+                                if let Some(out) = analyzer.push_sample(sum / channels as f32) {
+                                    let _ = bridge.frame_tx.send(out);
                                 }
                             }
                         } else if is_pcm16 {
@@ -555,9 +664,8 @@ fn run_wasapi_loopback(bridge: &AudioEqBridge) -> windows::core::Result<()> {
                             );
                             for frame in slice.chunks_exact(channels) {
                                 let sum: f32 = frame.iter().map(|&s| f32::from(s) / 32768.0).sum();
-                                let mono = sum / channels as f32;
-                                if let Some(bands) = analyzer.push_sample(mono) {
-                                    let _ = bridge.bands_tx.send(bands);
+                                if let Some(out) = analyzer.push_sample(sum / channels as f32) {
+                                    let _ = bridge.frame_tx.send(out);
                                 }
                             }
                         }
@@ -571,7 +679,7 @@ fn run_wasapi_loopback(bridge: &AudioEqBridge) -> windows::core::Result<()> {
                 } else {
                     silent_ticks = silent_ticks.saturating_add(1);
                     if silent_ticks >= 4 {
-                        let _ = bridge.bands_tx.send([0.0f32; 5]);
+                        let _ = bridge.frame_tx.send(AudioFrame::default());
                     }
                 }
 
@@ -589,33 +697,23 @@ mod tests {
     fn fft_detects_bass_and_quiet_volume_with_agc() {
         let sr = 48_000.0;
         let mut analyzer = FftAnalyzer::new(sr);
-        let mut last = [0.0f32; 5];
-        // Simulate ~5% Spotify volume (amplitude 0.005) at 90Hz.
+        let mut last = AudioFrame::default();
         for i in 0..4096 {
             let t = i as f32 / sr;
             let s = (2.0 * std::f32::consts::PI * 90.0 * t).sin() * 0.005;
-            if let Some(bands) = analyzer.push_sample(s) {
-                last = bands;
+            if let Some(frame) = analyzer.push_sample(s) {
+                last = frame;
             }
         }
-        assert!(
-            last[0] > 0.45,
-            "expected adaptive AGC to lift quiet 90Hz bass > 0.45, got {last:?}"
-        );
-        assert!(
-            last[0] > last[4],
-            "expected 90Hz band > treble band, got {last:?}"
-        );
+        assert!(last.bands[0] > 0.45, "got {:?}", last.bands);
+        assert!(last.bands[0] > last.bands[4], "got {:?}", last.bands);
+        assert!(last.bars24.iter().copied().fold(0.0f32, f32::max) > 0.45);
 
-        // True silence decays cleanly toward 0.
         for _ in 0..16_384 {
-            if let Some(bands) = analyzer.push_sample(0.0) {
-                last = bands;
+            if let Some(frame) = analyzer.push_sample(0.0) {
+                last = frame;
             }
         }
-        assert!(
-            last[0] < 0.05 && last[4] < 0.05,
-            "expected silence to decay < 0.05, got {last:?}"
-        );
+        assert!(last.bands[0] < 0.05 && last.bands[4] < 0.05);
     }
 }

@@ -11,6 +11,7 @@ import {
   EyeOff,
   FolderOpen,
   Gauge,
+  Image as ImageIcon,
   Keyboard,
   Maximize2,
   Mic2,
@@ -19,16 +20,18 @@ import {
   Pencil,
   Plus,
   Search,
+  Shield,
   Sparkles,
   Square,
   Terminal,
   Trash2,
   Upload,
+  VideoOff,
   Volume2,
   X,
   Zap,
 } from "lucide-react";
-import type { ExtensionMeta, PluginDiagnostic } from "../lib/tauri";
+import type { ElementStyleMeta, ExtensionMeta, PluginDiagnostic } from "../lib/tauri";
 import {
   BENTO_ITEM,
   BENTO_STAGGER,
@@ -45,6 +48,9 @@ import {
 export interface ExtensionsViewProps {
   extensions: readonly ExtensionMeta[];
   enabledExtensions: readonly string[];
+  debloatCatalog?: readonly ElementStyleMeta[];
+  debloatFlags?: readonly string[];
+  autoSkipKeywords?: readonly string[];
   userExtensions?: readonly UserExtensionInfo[];
   enabledUserExtensions?: readonly string[];
   pluginDiagnostics?: Readonly<Record<string, PluginDiagnostic[]>>;
@@ -53,6 +59,8 @@ export interface ExtensionsViewProps {
   canPatch?: boolean;
   hasPendingChanges: boolean;
   onToggleExtension: (id: string) => void;
+  onToggleDebloatFlag?: (id: string) => void;
+  onChangeAutoSkipKeywords?: (keywords: string[]) => void;
   onToggleExtensionPack?: (ids: readonly string[], enable: boolean) => void;
   onToggleUserExtension?: (id: string) => void;
   onSaveUserExtension?: (input: SaveUserExtensionInput) => void | Promise<void>;
@@ -133,9 +141,23 @@ function extensionIcon(id: string) {
       return Volume2;
     case "sleep-timer":
       return Clock;
+    case "zero-video-mode":
+      return VideoOff;
+    case "telemetry-blocker":
+      return Shield;
+    case "cinema-visualizer":
+      return Activity;
+    case "command-palette":
+      return CommandIconFallback();
+    case "cover-art-zoom":
+      return ImageIcon;
     default:
       return Zap;
   }
+}
+
+function CommandIconFallback() {
+  return Terminal;
 }
 
 function impactBadgeColors(impact: string): { color: string; bg: string } {
@@ -164,6 +186,9 @@ const MAX_PLUGIN_ZIP_BYTES = 2 * 1024 * 1024;
 export function ExtensionsView({
   extensions,
   enabledExtensions,
+  debloatCatalog = [],
+  debloatFlags = [],
+  autoSkipKeywords = [],
   userExtensions = [],
   enabledUserExtensions = [],
   pluginDiagnostics = {},
@@ -172,6 +197,8 @@ export function ExtensionsView({
   canPatch = true,
   hasPendingChanges,
   onToggleExtension,
+  onToggleDebloatFlag,
+  onChangeAutoSkipKeywords,
   onToggleExtensionPack,
   onToggleUserExtension,
   onSaveUserExtension,
@@ -186,6 +213,7 @@ export function ExtensionsView({
   const [modalOpen, setModalOpen] = useState(false);
   const [editingExt, setEditingExt] = useState<UserExtensionInfo | null>(null);
   const [isSavingUserExt, setIsSavingUserExt] = useState(false);
+  const [skipDraft, setSkipDraft] = useState("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const filteredBuiltIns = useMemo(() => {
@@ -863,6 +891,118 @@ export function ExtensionsView({
                 );
               })}
             </motion.div>
+          )}
+        </section>
+      )}
+
+      {/* Modular UI Debloat & Auto-Skip Rules */}
+      {(debloatCatalog.length > 0 || onChangeAutoSkipKeywords) && (
+        <section className="grid gap-4 lg:grid-cols-2">
+          {debloatCatalog.length > 0 && (
+            <div className="bento-card flex flex-col gap-3 p-5">
+              <div>
+                <h2 className="font-brand text-sm font-semibold text-fg">
+                  Modular Spotify UI Debloat
+                </h2>
+                <p className="mt-0.5 text-[11px] text-muted">
+                  Surgical element toggles that never touch playlist or profile headers.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {debloatCatalog.map((flag) => {
+                  const active = debloatFlags.includes(flag.id);
+                  return (
+                    <button
+                      key={flag.id}
+                      type="button"
+                      onClick={() => onToggleDebloatFlag?.(flag.id)}
+                      title={flag.description}
+                      className="cursor-pointer rounded-xl px-3 py-1.5 text-xs font-medium transition-colors"
+                      style={{
+                        backgroundColor: active ? "var(--accent-soft)" : "var(--raised)",
+                        color: active ? "var(--accent)" : "var(--fg)",
+                        border: `1px solid ${active ? "var(--accent)" : "var(--line)"}`,
+                      }}
+                    >
+                      {flag.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {onChangeAutoSkipKeywords && (
+            <div className="bento-card flex flex-col gap-3 p-5">
+              <div>
+                <h2 className="font-brand text-sm font-semibold text-fg">
+                  Auto-Skip Track Keywords
+                </h2>
+                <p className="mt-0.5 text-[11px] text-muted">
+                  Automatically skip tracks matching keywords like Live, Sped Up, Slowed, Commentary.
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={skipDraft}
+                  onChange={(e) => setSkipDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      const clean = skipDraft.trim();
+                      if (clean && !autoSkipKeywords.includes(clean)) {
+                        onChangeAutoSkipKeywords([...autoSkipKeywords, clean]);
+                        setSkipDraft("");
+                      }
+                    }
+                  }}
+                  placeholder="Add keyword (e.g. Sped Up)…"
+                  className="flex-1 rounded-xl px-3 py-1.5 text-xs text-fg outline-none"
+                  style={{ backgroundColor: "var(--panel)", border: "1px solid var(--line-strong)" }}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const clean = skipDraft.trim();
+                    if (clean && !autoSkipKeywords.includes(clean)) {
+                      onChangeAutoSkipKeywords([...autoSkipKeywords, clean]);
+                      setSkipDraft("");
+                    }
+                  }}
+                  className="cursor-pointer rounded-xl px-3 py-1.5 text-xs font-semibold"
+                  style={{ backgroundColor: "var(--accent)", color: "var(--on-accent)" }}
+                >
+                  Add
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {autoSkipKeywords.length === 0 ? (
+                  <span className="text-[11px] text-faint">No auto-skip rules set.</span>
+                ) : (
+                  autoSkipKeywords.map((kw) => (
+                    <span
+                      key={kw}
+                      className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[11px] text-fg"
+                      style={{ backgroundColor: "var(--raised)", border: "1px solid var(--line)" }}
+                    >
+                      {kw}
+                      <button
+                        type="button"
+                        aria-label={`Remove ${kw}`}
+                        onClick={() =>
+                          onChangeAutoSkipKeywords(
+                            autoSkipKeywords.filter((x) => x !== kw),
+                          )
+                        }
+                        className="cursor-pointer text-muted hover:text-bad"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))
+                )}
+              </div>
+            </div>
           )}
         </section>
       )}

@@ -6,9 +6,11 @@ pub mod catalog;
 pub mod config;
 pub mod detect;
 mod fs_util;
+pub mod optimize;
 pub mod prefs;
 pub mod profiles;
 pub mod spa;
+pub mod stats;
 pub mod user_ext;
 
 use std::path::Path;
@@ -21,9 +23,9 @@ pub use backup::{
     record_patched_sha256, restore_stock_files,
 };
 pub use catalog::{
-    ALL_BUTTON_STYLES, ALL_DENSITIES, ALL_EXTENSIONS, ALL_FONT_FAMILIES, ALL_MOTION_PROFILES,
-    ALL_PFP_FRAMES, ALL_PLAYER_BAR_STYLES, ALL_THEMES, ElementStyleMeta, ExtensionMeta,
-    MotionProfileMeta, ThemeMeta, embedded_font_asset, generate_customization_css,
+    ALL_BUTTON_STYLES, ALL_DEBLOAT_FLAGS, ALL_DENSITIES, ALL_EXTENSIONS, ALL_FONT_FAMILIES,
+    ALL_MOTION_PROFILES, ALL_PFP_FRAMES, ALL_PLAYER_BAR_STYLES, ALL_THEMES, ElementStyleMeta,
+    ExtensionMeta, MotionProfileMeta, ThemeMeta, embedded_font_asset, generate_customization_css,
     generate_extensions_js, generate_extensions_js_with_plugins, generate_perf_css,
     generate_theme_css, generate_theme_css_with_custom, generate_user_extensions_css,
     generate_user_plugin_js,
@@ -38,7 +40,14 @@ pub use detect::{
     PatchStatus, SpotifyDetection, SpotifyInstallStatus, detect_spotify,
     detect_spotify_with_candidates,
 };
-pub use prefs::{is_developer_mode_enabled, set_developer_mode};
+pub use optimize::{
+    SpotifyHealth, clear_spotify_cache, clear_spotify_cache_dir, get_spotify_health,
+    measure_dir_bytes, spotify_local_data_dir,
+};
+pub use prefs::{
+    is_developer_mode_enabled, read_hardware_acceleration, read_storage_limit_mb,
+    set_developer_mode, set_hardware_acceleration, set_storage_limit_mb,
+};
 pub use profiles::{
     SavedProfile, default_profiles_path, delete_profile, list_profiles, save_profile,
 };
@@ -46,6 +55,10 @@ pub use spa::{
     SOURCETIFY_END_MARKER, SOURCETIFY_START_MARKER, is_spa_patched, patch_index_html,
     patch_index_html_with_plugins, patch_spa, patch_spa_with_assets, patch_spa_with_config,
     patch_spa_with_config_and_plugins, read_spa_manifest_version, strip_index_html,
+};
+pub use stats::{
+    ListeningStats, TrackPlay, clear_listening_stats, default_stats_path, load_listening_stats,
+    record_track_play,
 };
 pub use user_ext::{
     MAX_PLUGIN_FILE_BYTES, MAX_ZIP_EXTRACTED_BYTES, PluginDiagnostic, SaveUserExtensionInput,
@@ -150,6 +163,12 @@ pub fn apply_patch_to_detection_with_plugins(
     let dev_mode = config.enabled_extensions.iter().any(|e| e == "dev-tools");
     if let Some(prefs) = detection.prefs_path.as_deref() {
         set_developer_mode(prefs, dev_mode)?;
+        if config.spotify_cache_limit_mb.is_some() {
+            set_storage_limit_mb(prefs, config.spotify_cache_limit_mb)?;
+        }
+        if config.spotify_hardware_acceleration.is_some() {
+            set_hardware_acceleration(prefs, config.spotify_hardware_acceleration)?;
+        }
     }
 
     let mut updated_detection = detection.clone();

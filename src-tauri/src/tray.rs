@@ -30,6 +30,7 @@ fn restore_main_window(app: &AppHandle) {
 /// Installs the native system tray icon and menu for Sourcetify.
 pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let open_item = MenuItem::with_id(app, "open", "Open Sourcetify", true, None::<&str>)?;
+    let mini_item = MenuItem::with_id(app, "mini", "Toggle Mini-Player", true, None::<&str>)?;
     let repatch_item =
         MenuItem::with_id(app, "repatch", "Repatch Spotify Now", true, None::<&str>)?;
     let launch_item = MenuItem::with_id(app, "launch", "Launch Spotify", true, None::<&str>)?;
@@ -38,7 +39,14 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 
     let menu = Menu::with_items(
         app,
-        &[&open_item, &repatch_item, &launch_item, &sep, &quit_item],
+        &[
+            &open_item,
+            &mini_item,
+            &repatch_item,
+            &launch_item,
+            &sep,
+            &quit_item,
+        ],
     )?;
 
     let mut builder = TrayIconBuilder::new()
@@ -57,6 +65,9 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         })
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => restore_main_window(app),
+            "mini" => {
+                let _ = crate::mini_player::toggle_mini_player(app);
+            }
             "repatch" => {
                 let handle = app.clone();
                 let runtime = app.state::<AppRuntimeState>().inner().clone();
@@ -74,6 +85,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                 let runtime = app.state::<AppRuntimeState>();
                 runtime.quitting.store(true, Ordering::Relaxed);
                 runtime.audio_bridge.stop();
+                runtime.hotkeys.stop();
                 app.exit(0);
             }
             _ => {}

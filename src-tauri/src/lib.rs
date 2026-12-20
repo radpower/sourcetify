@@ -2,6 +2,9 @@
 
 pub mod audio_eq;
 pub mod commands;
+pub mod hotkeys;
+pub mod mini_player;
+pub mod startup;
 pub mod tray;
 
 use std::sync::atomic::Ordering;
@@ -23,24 +26,33 @@ pub fn run() {
         "Starting Sourcetify Studio (Tauri v2)"
     );
 
+    let start_minimized = std::env::args().any(|a| a == "--minimized");
     let initial_cfg = load_default_config().unwrap_or_default();
     let runtime = commands::AppRuntimeState::default();
     runtime
         .audio_bridge
         .set_enabled(initial_cfg.audio_eq_bridge);
+    runtime.hotkeys.set_enabled(initial_cfg.global_hotkeys);
 
     tauri::Builder::default()
         .manage(runtime)
-        .setup(|app| {
+        .setup(move |app| {
             let state = app.state::<commands::AppRuntimeState>();
             state.audio_bridge.start();
+            state.hotkeys.start(app.handle().clone());
             if let Err(err) = tray::setup_tray(app.handle()) {
                 tracing::warn!(error = %err, "Failed to initialize system tray icon");
             }
             tray::start_auto_repatch_watcher(app.handle().clone());
+            if start_minimized && let Some(win) = app.get_webview_window("main") {
+                let _ = win.hide();
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let runtime = window.app_handle().state::<commands::AppRuntimeState>();
                 if runtime.quitting.load(Ordering::Relaxed) {
@@ -55,6 +67,7 @@ pub fn run() {
                 } else {
                     runtime.quitting.store(true, Ordering::Relaxed);
                     runtime.audio_bridge.stop();
+                    runtime.hotkeys.stop();
                 }
             }
         })
@@ -82,6 +95,17 @@ pub fn run() {
             commands::export_config_json,
             commands::import_config_json,
             commands::get_audio_bridge_status,
+            commands::get_spotify_health,
+            commands::clear_spotify_cache,
+            commands::restart_spotify_clean,
+            commands::apply_patch_safe_mode,
+            commands::export_backup_bundle,
+            commands::import_backup_bundle,
+            commands::get_listening_stats,
+            commands::clear_listening_stats,
+            commands::toggle_mini_player,
+            commands::get_mini_player_snapshot,
+            commands::media_control,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Sourcetify Tauri application");

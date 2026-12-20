@@ -1,12 +1,12 @@
-; Sourcetify Inno Setup 6 Script (v0.6.1)
+; Sourcetify Inno Setup 6 Script (v0.7.0)
 ; Sourcetify — Spicetify-Style Rust Patcher & Studio
 ; Per-user installation into %LOCALAPPDATA%\Programs\Sourcetify (no UAC prompt required).
 ;
 ; Build example from repository root (PowerShell):
-;   iscc /DMyAppVersion=0.6.1 .\installer\sourcetify.iss
+;   iscc /DMyAppVersion=0.7.0 .\installer\sourcetify.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.6.1"
+  #define MyAppVersion "0.7.0"
 #endif
 
 #ifndef MyExePath
