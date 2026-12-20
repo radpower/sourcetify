@@ -109,6 +109,23 @@ function resolvePrimaryButtonCss(
         color: v.onAccent,
         boxShadow: `0 3px 0 ${v.accentHover}, 0 6px 12px rgba(0, 0, 0, 0.35)`,
       };
+    case "cyber-chamfer":
+      return {
+        borderRadius: "0px",
+        backgroundColor: v.accent,
+        color: v.onAccent,
+        clipPath:
+          "polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px)",
+        boxShadow: `0 0 14px ${v.heroGlow}`,
+      };
+    case "retro-arcade":
+      return {
+        borderRadius: "2px",
+        backgroundColor: v.accent,
+        color: v.onAccent,
+        border: `1.5px solid ${v.fg}`,
+        boxShadow: "2px 2px 0px rgba(0, 0, 0, 0.85)",
+      };
     case "stock":
     default:
       return {
@@ -154,6 +171,23 @@ function resolveSecondaryButtonCss(
         border: `1px solid ${v.border}`,
         boxShadow: `0 0 12px ${v.heroGlow}`,
       };
+    case "cyber-chamfer":
+      return {
+        borderRadius: "0px",
+        backgroundColor: v.elevated,
+        color: v.accent,
+        border: `1px solid ${v.accent}`,
+        clipPath:
+          "polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px)",
+      };
+    case "retro-arcade":
+      return {
+        borderRadius: "2px",
+        backgroundColor: v.elevated,
+        color: v.fg,
+        border: `1px solid ${v.fg}`,
+        boxShadow: "2px 2px 0px rgba(0, 0, 0, 0.75)",
+      };
     case "stock":
     default:
       return {
@@ -183,7 +217,7 @@ export function LiveSpotifyPreview({
   const [isPlaying, setIsPlaying] = useState(true);
   const [activeTrackIndex, setActiveTrackIndex] = useState(0);
   const [likedIds, setLikedIds] = useState<string[]>(["t1", "t3"]);
-  const [progressPercent, setProgressPercent] = useState(42);
+  const [progressPercent, setProgressPercent] = useState(48);
 
   const compactSidebar = enabledExtensions.includes("compact-sidebar");
   const cleanBloat = enabledExtensions.includes("clean-bloat");
@@ -205,11 +239,12 @@ export function LiveSpotifyPreview({
 
   const bannerStyle: CSSProperties = hasBannerImage
     ? {
-        backgroundImage: `linear-gradient(180deg, rgba(0, 0, 0, 0.18) 0%, ${v.surface} 100%), url("${safeCustomBanner}")`,
+        backgroundImage: `linear-gradient(180deg, rgba(0, 0, 0, 0.22) 0%, ${v.surface} 100%), url("${safeCustomBanner}")`,
         backgroundSize: "cover",
         backgroundPosition: "center",
       }
-    : profileBannerPreset === "cyber-grid"
+    : profileBannerPreset === "cyber-grid" ||
+        profileBannerPreset === "cyberpunk-nightcity"
       ? {
           backgroundImage: bannerVisual.backgroundImage,
           backgroundSize: "18px 18px, 18px 18px, 100% 100%",
@@ -228,7 +263,12 @@ export function LiveSpotifyPreview({
   const cardSurface = oledBlackCards && !preset.isLight ? v.canvas : v.elevated;
   const showEqBars =
     (playerBarStyle === "spectrum-eq" || miniEqExt) && isPlaying;
-  const spinVinyl = playerBarStyle === "vinyl-spin" && isPlaying && !reducedMotion;
+  const spinVinyl =
+    playerBarStyle === "vinyl-spin" && isPlaying && !reducedMotion;
+
+  const isLightsaberBar =
+    playerBarStyle === "lightsaber-jedi" ||
+    playerBarStyle === "lightsaber-sith";
 
   const toggleLike = (id: string) => {
     setLikedIds((prev) =>
@@ -237,8 +277,14 @@ export function LiveSpotifyPreview({
   };
 
   const renderAvatarWithFrame = () => {
-    const isSquareBadge = pfpFrameStyle === "pixel-badge";
-    const avatarRadius = isSquareBadge ? "rounded-lg" : "rounded-full";
+    const isSquareBadge =
+      pfpFrameStyle === "pixel-badge" || pfpFrameStyle === "cyber-hud";
+    const avatarRadius =
+      pfpFrameStyle === "pixel-badge"
+        ? "rounded-lg"
+        : pfpFrameStyle === "cyber-hud"
+          ? "rounded-md"
+          : "rounded-full";
     const shouldAnimateRing = !reducedMotion;
 
     let ringBg = "transparent";
@@ -278,6 +324,35 @@ export function LiveSpotifyPreview({
         ringBg = v.accent;
         ringBorder = `1px solid ${v.fg}`;
         break;
+      case "saber-duel":
+        ringBg =
+          "conic-gradient(from 0deg, #2ef78a 0deg 165deg, #ffffff 175deg, #ff2a3c 185deg 350deg, #ffffff 360deg)";
+        ringBorder = "none";
+        ringAnim = shouldAnimateRing
+          ? "sourcetify-ring-rotate 3s linear infinite"
+          : undefined;
+        ringGlow =
+          "0 0 12px rgba(46, 247, 138, 0.35), 0 0 12px rgba(255, 42, 60, 0.35)";
+        break;
+      case "beskar-steel":
+        ringBg =
+          "linear-gradient(135deg, #f3f4f6 0%, #6b7280 35%, #e5e7eb 65%, #374151 100%)";
+        ringBorder = "1px solid rgba(255,255,255,0.45)";
+        ringGlow = "0 0 10px rgba(229, 231, 235, 0.25)";
+        break;
+      case "cyber-hud":
+        ringBg = "transparent";
+        ringBorder = "2px dashed #00f0ff";
+        ringAnim = shouldAnimateRing
+          ? "sourcetify-cyber-hud 5.5s linear infinite"
+          : undefined;
+        ringGlow = "0 0 12px rgba(0, 240, 255, 0.32)";
+        break;
+      case "sakura-halo":
+        ringBg = "linear-gradient(135deg, #f4a8c4 0%, #f9d5e5 50%, #ebbcba 100%)";
+        ringBorder = "none";
+        ringGlow = "0 0 14px rgba(244, 168, 196, 0.42)";
+        break;
       case "none":
       default:
         ringBg = v.elevated;
@@ -286,9 +361,8 @@ export function LiveSpotifyPreview({
 
     return (
       <div className="relative h-12 w-12 shrink-0">
-        {/* Rotating/Static Frame Ring Layer */}
         <div
-          className={`absolute inset-0 ${avatarRadius}`}
+          className={`absolute inset-0 ${isSquareBadge ? avatarRadius : "rounded-full"}`}
           style={{
             background: ringBg,
             border: ringBorder,
@@ -296,7 +370,6 @@ export function LiveSpotifyPreview({
             animation: ringAnim,
           }}
         />
-        {/* Inner Avatar Circle */}
         <div
           className={`absolute inset-[2.5px] flex items-center justify-center font-brand text-sm font-bold ${avatarRadius}`}
           style={{
@@ -334,8 +407,147 @@ export function LiveSpotifyPreview({
             FX
           </span>
         )}
+
+        {pfpFrameStyle === "cyber-hud" && (
+          <span
+            className="absolute -right-1 -bottom-1 rounded-xs px-1 font-mono text-[7px] font-bold uppercase"
+            style={{
+              backgroundColor: "#fcee0a",
+              color: "#090a10",
+              border: `1px solid ${v.surface}`,
+            }}
+          >
+            HUD
+          </span>
+        )}
+
+        {pfpFrameStyle === "sakura-halo" && (
+          <span
+            className="absolute -top-1 -right-1 h-3 w-3 rounded-full"
+            style={{
+              backgroundColor: "#f4a8c4",
+              border: `1.5px solid ${v.surface}`,
+              boxShadow: "0 0 8px rgba(244, 168, 196, 0.8)",
+            }}
+          />
+        )}
       </div>
     );
+  };
+
+  const renderPlayerBarContainerStyle = (): CSSProperties => {
+    const base: CSSProperties = {
+      backgroundColor: playerBarStyle === "glass-pill" ? v.elevated : v.sidebar,
+      borderColor: v.border,
+    };
+
+    if (playerBarStyle === "aurora-sweep") {
+      return {
+        ...base,
+        backgroundImage: `linear-gradient(90deg, transparent 0%, ${v.heroGlow} 45%, rgba(124, 216, 230, 0.16) 70%, transparent 100%)`,
+        backgroundSize: "200% 100%",
+        animation: !reducedMotion
+          ? "sourcetify-aurora-sweep 5s ease infinite"
+          : undefined,
+      };
+    }
+
+    if (playerBarStyle === "hyperspace-jump") {
+      return {
+        ...base,
+        backgroundImage:
+          "repeating-linear-gradient(90deg, rgba(139, 233, 253, 0.16) 0px, rgba(139, 233, 253, 0.16) 2px, transparent 2px, transparent 20px), linear-gradient(90deg, rgba(8, 16, 36, 0.72), rgba(4, 8, 22, 0.9))",
+        backgroundSize: "200% 100%",
+        animation:
+          isPlaying && !reducedMotion
+            ? "sourcetify-hyperspace 2.6s linear infinite"
+            : undefined,
+      };
+    }
+
+    if (playerBarStyle === "synthwave-outrun") {
+      return {
+        ...base,
+        backgroundImage:
+          "linear-gradient(90deg, rgba(255, 42, 133, 0.14) 0%, rgba(255, 158, 0, 0.12) 50%, rgba(0, 240, 255, 0.14) 100%)",
+      };
+    }
+
+    if (playerBarStyle === "cyberpunk-glitch") {
+      return {
+        ...base,
+        borderColor: "rgba(0, 240, 255, 0.25)",
+        backgroundImage:
+          "linear-gradient(90deg, rgba(252, 238, 10, 0.08), transparent 45%, rgba(0, 240, 255, 0.10))",
+      };
+    }
+
+    return base;
+  };
+
+  const renderProgressFillStyle = (): CSSProperties => {
+    switch (playerBarStyle) {
+      case "lightsaber-jedi":
+        return {
+          width: `${progressPercent}%`,
+          background: "linear-gradient(90deg, #16c768 0%, #2ef78a 60%, #eafff4 100%)",
+          boxShadow: "0 0 12px #2ef78a, 0 0 4px #ffffff",
+          animation:
+            isPlaying && !reducedMotion
+              ? "sourcetify-saber-hum 1.8s ease-in-out infinite"
+              : undefined,
+        };
+      case "lightsaber-sith":
+        return {
+          width: `${progressPercent}%`,
+          background: "linear-gradient(90deg, #b80f22 0%, #ff2a3c 60%, #ffd4d8 100%)",
+          boxShadow: "0 0 12px #ff2a3c, 0 0 4px #ff9aa2",
+          animation:
+            isPlaying && !reducedMotion
+              ? "sourcetify-saber-hum 1.6s ease-in-out infinite"
+              : undefined,
+        };
+      case "hyperspace-jump":
+        return {
+          width: `${progressPercent}%`,
+          background: "linear-gradient(90deg, #38bdf8 0%, #bae6fd 80%, #ffffff 100%)",
+          boxShadow: "0 0 10px rgba(139, 233, 253, 0.85)",
+        };
+      case "cyberpunk-glitch":
+        return {
+          width: `${progressPercent}%`,
+          background: "linear-gradient(90deg, #fcee0a 0%, #00f0ff 100%)",
+          boxShadow: "0 0 10px rgba(252, 238, 10, 0.65)",
+          animation:
+            isPlaying && !reducedMotion
+              ? "sourcetify-glitch 3.2s steps(2, end) infinite"
+              : undefined,
+        };
+      case "synthwave-outrun":
+        return {
+          width: `${progressPercent}%`,
+          background:
+            "linear-gradient(90deg, #ff2a85 0%, #ff9e00 55%, #00f0ff 100%)",
+          boxShadow: "0 0 10px rgba(255, 42, 133, 0.6)",
+        };
+      case "arcade-8bit":
+        return {
+          width: `${progressPercent}%`,
+          backgroundImage: `repeating-linear-gradient(90deg, ${v.accent} 0px, ${v.accent} 6px, transparent 6px, transparent 9px)`,
+          borderRadius: "0px",
+        };
+      case "neon-pulse":
+        return {
+          width: `${progressPercent}%`,
+          backgroundColor: v.accent,
+          boxShadow: `0 0 8px ${v.accent}`,
+        };
+      default:
+        return {
+          width: `${progressPercent}%`,
+          backgroundColor: v.accent,
+        };
+    }
   };
 
   return (
@@ -699,7 +911,7 @@ export function LiveSpotifyPreview({
         </div>
       </div>
 
-      {/* Bottom Mini Player Bar (Adapts to playerBarStyle) */}
+      {/* Bottom Mini Player Bar (Adapts to all 12 playerBarStyle modes) */}
       <div
         style={{
           backgroundColor: v.sidebar,
@@ -712,32 +924,27 @@ export function LiveSpotifyPreview({
           className={`relative flex items-center justify-between gap-3 overflow-hidden px-3.5 py-2 ${
             playerBarStyle === "glass-pill" ? "rounded-2xl border" : ""
           }`}
-          style={{
-            backgroundColor:
-              playerBarStyle === "glass-pill" ? v.elevated : v.sidebar,
-            borderColor: v.border,
-            backgroundImage:
-              playerBarStyle === "aurora-sweep"
-                ? `linear-gradient(90deg, transparent 0%, ${v.heroGlow} 45%, rgba(124, 216, 230, 0.14) 70%, transparent 100%)`
-                : undefined,
-            backgroundSize:
-              playerBarStyle === "aurora-sweep" ? "200% 100%" : undefined,
-            animation:
-              playerBarStyle === "aurora-sweep" && !reducedMotion
-                ? "sourcetify-aurora-sweep 5s ease infinite"
-                : undefined,
-          }}
+          style={renderPlayerBarContainerStyle()}
         >
-          {/* Neon Pulse top accent strip */}
-          {playerBarStyle === "neon-pulse" && (
+          {/* Top Accent Rail for Neon Pulse & Cyberpunk Glitch */}
+          {(playerBarStyle === "neon-pulse" ||
+            playerBarStyle === "cyberpunk-glitch") && (
             <div
               className="pointer-events-none absolute top-0 right-0 left-0 h-[1.5px]"
               style={{
-                backgroundColor: v.accent,
-                boxShadow: `0 0 10px ${v.accent}`,
+                background:
+                  playerBarStyle === "cyberpunk-glitch"
+                    ? "linear-gradient(90deg, #fcee0a 0%, #00f0ff 55%, #ff2a6d 100%)"
+                    : v.accent,
+                boxShadow:
+                  playerBarStyle === "cyberpunk-glitch"
+                    ? "0 0 10px rgba(0, 240, 255, 0.8)"
+                    : `0 0 10px ${v.accent}`,
                 animation:
                   isPlaying && !reducedMotion
-                    ? "sourcetify-neon-pulse 2.2s ease-in-out infinite"
+                    ? playerBarStyle === "cyberpunk-glitch"
+                      ? "sourcetify-glitch 3.2s steps(2, end) infinite"
+                      : "sourcetify-neon-pulse 2.2s ease-in-out infinite"
                     : undefined,
               }}
             />
@@ -747,7 +954,11 @@ export function LiveSpotifyPreview({
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <div
               className={`relative flex h-8 w-8 shrink-0 items-center justify-center border ${
-                playerBarStyle === "vinyl-spin" ? "rounded-full" : "rounded-md"
+                playerBarStyle === "vinyl-spin"
+                  ? "rounded-full"
+                  : playerBarStyle === "arcade-8bit"
+                    ? "rounded-none"
+                    : "rounded-md"
               }`}
               style={{
                 backgroundColor: v.elevated,
@@ -828,6 +1039,8 @@ export function LiveSpotifyPreview({
                 style={{
                   backgroundColor: v.fg,
                   color: v.canvas,
+                  borderRadius:
+                    playerBarStyle === "arcade-8bit" ? "2px" : "9999px",
                 }}
               >
                 {isPlaying ? (
@@ -851,7 +1064,7 @@ export function LiveSpotifyPreview({
               </button>
             </div>
 
-            <div className="flex w-full max-w-[210px] items-center gap-1.5">
+            <div className="flex w-full max-w-[220px] items-center gap-1.5">
               {sleekSeekExt && (
                 <span
                   className="font-mono text-[9px] tabular-nums"
@@ -860,6 +1073,22 @@ export function LiveSpotifyPreview({
                   1:33
                 </span>
               )}
+
+              {/* Lightsaber Metallic Hilt Cap */}
+              {isLightsaberBar && (
+                <span
+                  className="h-2 w-3.5 shrink-0 rounded-xs border"
+                  style={{
+                    background:
+                      playerBarStyle === "lightsaber-sith"
+                        ? "linear-gradient(180deg, #4b5563 0%, #111827 50%, #374151 100%)"
+                        : "linear-gradient(180deg, #e5e7eb 0%, #6b7280 50%, #d1d5db 100%)",
+                    borderColor: "rgba(255,255,255,0.28)",
+                  }}
+                  title="Lightsaber Hilt"
+                />
+              )}
+
               <div
                 role="slider"
                 tabIndex={0}
@@ -878,21 +1107,25 @@ export function LiveSpotifyPreview({
                   );
                   setProgressPercent(Math.round(ratio * 100));
                 }}
-                className="h-1 flex-1 cursor-pointer overflow-hidden rounded-full"
+                className={`flex-1 cursor-pointer overflow-hidden ${
+                  playerBarStyle === "arcade-8bit"
+                    ? "h-1.5 rounded-none"
+                    : isLightsaberBar
+                      ? "h-1.5 rounded-full"
+                      : "h-1 rounded-full"
+                }`}
                 style={{ backgroundColor: v.elevated }}
               >
                 <div
-                  className="h-full rounded-full transition-all"
-                  style={{
-                    width: `${progressPercent}%`,
-                    backgroundColor: v.accent,
-                    boxShadow:
-                      playerBarStyle === "neon-pulse"
-                        ? `0 0 8px ${v.accent}`
-                        : undefined,
-                  }}
+                  className={`h-full transition-all ${
+                    playerBarStyle === "arcade-8bit"
+                      ? "rounded-none"
+                      : "rounded-full"
+                  }`}
+                  style={renderProgressFillStyle()}
                 />
               </div>
+
               {sleekSeekExt && (
                 <span
                   className="font-mono text-[9px] tabular-nums"
@@ -904,7 +1137,7 @@ export function LiveSpotifyPreview({
             </div>
           </div>
 
-          {/* Right Volume + Playbar Mode Label */}
+          {/* Right Volume + Active Play Bar Badge */}
           <div
             className="hidden flex-1 items-center justify-end gap-2 sm:flex"
             style={{ color: v.muted }}

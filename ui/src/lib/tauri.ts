@@ -168,7 +168,7 @@ const MOCK_PATCHED_SHA =
   "f4e91c7b204a89d31e5b72089c4d1f23a6b8c0e49d1735a2b8f6e1047c3d9941";
 
 let mockState: SystemState = {
-  app_version: "0.3.0",
+  app_version: "0.4.0",
   github_repo: "radpower/sourcetify",
   config: {
     theme_id: "noir-emerald",
@@ -253,6 +253,69 @@ let mockState: SystemState = {
         description: "Clean high-contrast light mode with deep emerald accents",
         is_light: true,
         swatches: ["#f5f6f8", "#ffffff", "#0d9468"],
+      },
+      {
+        id: "spotify-classic",
+        name: "Spotify Classic",
+        description:
+          "Refined Spotify dark charcoal palette with signature #1db954 green",
+        is_light: false,
+        swatches: ["#121212", "#181818", "#1db954"],
+      },
+      {
+        id: "catppuccin-mocha",
+        name: "Catppuccin Mocha",
+        description: "Soothing pastel-on-espresso palette with Mauve accents",
+        is_light: false,
+        swatches: ["#1e1e2e", "#181825", "#cba6f7"],
+      },
+      {
+        id: "dracula-night",
+        name: "Dracula Night",
+        description:
+          "Iconic dark slate-purple palette with vibrant Dracula violet",
+        is_light: false,
+        swatches: ["#282a36", "#21222c", "#bd93f9"],
+      },
+      {
+        id: "tokyo-night",
+        name: "Tokyo Night",
+        description:
+          "Neon-lit Tokyo midnight indigo with electric cobalt blue accents",
+        is_light: false,
+        swatches: ["#1a1b26", "#16161e", "#7aa2f7"],
+      },
+      {
+        id: "rose-pine",
+        name: "Rosé Pine",
+        description:
+          "Poetic twilight plum surfaces with warm rose-gold accents",
+        is_light: false,
+        swatches: ["#191724", "#1f1d2e", "#ebbcba"],
+      },
+      {
+        id: "gruvbox-warm",
+        name: "Gruvbox Warm",
+        description:
+          "Retro earthy espresso canvas with warm goldenrod yellow accents",
+        is_light: false,
+        swatches: ["#282828", "#1d2021", "#fabd2f"],
+      },
+      {
+        id: "cyberpunk-2077",
+        name: "Cyberpunk 2077",
+        description:
+          "Night City high-contrast dark chrome with cyber yellow #fcee0a",
+        is_light: false,
+        swatches: ["#0b0c14", "#131424", "#fcee0a"],
+      },
+      {
+        id: "star-wars-sith",
+        name: "Star Wars Sith",
+        description:
+          "Imperial obsidian darkness pierced by crimson Sith lightsaber red",
+        is_light: false,
+        swatches: ["#090608", "#14090d", "#ff2a3c"],
       },
     ],
     extensions: [
@@ -419,117 +482,243 @@ let mockState: SystemState = {
       },
       {
         id: "glass-pill",
-        name: "Floating Capsule",
-        description: "Detached rounded capsule bar with crisp 1px border",
-        badge: "Modern",
+        name: "Floating Glass Pill",
+        description:
+          "Detached rounded capsule bar floating cleanly above the bottom edge",
+        badge: "Floating",
+      },
+      {
+        id: "lightsaber-jedi",
+        name: "Lightsaber Jedi",
+        description:
+          "Glowing emerald-kyber plasma seek blade with metallic hilt handle",
+        badge: "Star Wars",
+      },
+      {
+        id: "lightsaber-sith",
+        name: "Lightsaber Sith",
+        description:
+          "Crackling crimson-kyber Sith blade seek rail with obsidian hilt grip",
+        badge: "Star Wars",
+      },
+      {
+        id: "hyperspace-jump",
+        name: "Hyperspace Jump",
+        description:
+          "Starfield streak acceleration across the bottom player deck",
+        badge: "Star Wars",
+      },
+      {
+        id: "cyberpunk-glitch",
+        name: "Cyberpunk Glitch",
+        description:
+          "Night City neon cyan/magenta scanline pulse and cyber seek rail",
+        badge: "Cyberpunk",
+      },
+      {
+        id: "synthwave-outrun",
+        name: "Synthwave Outrun",
+        description:
+          "80s sunset magenta-to-cyan horizon gradient along the player bar",
+        badge: "Outrun",
+      },
+      {
+        id: "arcade-8bit",
+        name: "Arcade 8-Bit",
+        description:
+          "Crisp segmented pixel-step progress bar and chiptune border trim",
+        badge: "Retro",
       },
     ],
     button_styles: [
       {
         id: "stock",
-        name: "Stock Circular",
-        description: "Standard Spotify rounded pill and circular Play CTA",
+        name: "Stock Spotify",
+        description:
+          "Standard Spotify circular play buttons and default control radii",
         badge: "Default",
       },
       {
         id: "pill-glow",
-        name: "Neon Pill Glow",
-        description: "High-contrast pill CTAs with subtle accent outer ring",
+        name: "Pill Glow",
+        description:
+          "Full-pill action buttons with vibrant accent bloom on hover",
         badge: "Glow",
       },
       {
         id: "squircle-sharp",
-        name: "Superino Squircle",
-        description: "Precision 8px geometric squircle buttons & Play CTA",
-        badge: "Sharp",
+        name: "Squircle Sharp",
+        description:
+          "Precision 10px superellipse squircles inspired by Superino Studio",
+        badge: "Studio",
       },
       {
         id: "outline-editorial",
-        name: "Editorial Outline",
-        description: "Crisp 1px bordered action pills with accent hover invert",
-        badge: "Minimal",
+        name: "Outline Editorial",
+        description:
+          "Crisp 1px bordered monochrome buttons that invert cleanly on hover",
+        badge: "Editorial",
       },
       {
         id: "tactile-3d",
-        name: "Tactile Press",
-        description: "Bottom-bevel keycap buttons with physical press depth",
+        name: "Tactile 3D Press",
+        description:
+          "Crisp bottom lip shadow with physical spring depress feedback",
         badge: "Tactile",
+      },
+      {
+        id: "cyber-chamfer",
+        name: "Cyber Chamfer",
+        description:
+          "45-degree chamfered futuristic polygon corners with neon rim",
+        badge: "Cyberpunk",
+      },
+      {
+        id: "retro-arcade",
+        name: "Retro Arcade",
+        description:
+          "Sharp 0px pixel-bevel buttons with hard drop-shadow click feedback",
+        badge: "Retro",
       },
     ],
     profile_banners: [
       {
         id: "none",
-        name: "Stock Flat",
-        description: "Standard subtle surface header without custom banner",
-        badge: "Clean",
+        name: "None (Clean)",
+        description:
+          "Use standard solid surface behind profile and library headers",
+        badge: "Minimal",
       },
       {
         id: "emerald-aurora",
         name: "Emerald Aurora",
-        description: "Deep obsidian sweep with vibrant emerald radial light",
-        badge: "Signature",
+        description:
+          "Rich obsidian-to-emerald radial aurora sweep for profile & user headers",
+        badge: "Default",
       },
       {
         id: "cyber-grid",
         name: "Cyber Grid",
-        description: "Precision 24px technical dot/grid overlay over dark slate",
-        badge: "Tech",
+        description:
+          "Precision architectural grid overlay with subtle mint horizon glow",
+        badge: "Grid",
       },
       {
         id: "midnight-cosmos",
         name: "Midnight Cosmos",
-        description: "Indigo-violet nebula gradient with soft starlight glow",
-        badge: "Vibrant",
+        description:
+          "Deep indigo-violet nebula wash with crisp starlight contrast",
+        badge: "Cosmos",
       },
       {
         id: "sunset-horizon",
         name: "Sunset Horizon",
-        description: "Warm amber-to-crimson horizon wash for dark mode",
+        description:
+          "Warm amber-to-coral gradient glow across the upper profile stage",
         badge: "Warm",
       },
       {
         id: "nordic-mist",
         name: "Nordic Mist",
-        description: "Cool arctic cyan-slate atmospheric gradient",
-        badge: "Calm",
+        description:
+          "Cool arctic slate and frost-cyan atmospheric header wash",
+        badge: "Frost",
+      },
+      {
+        id: "star-wars-hyperspace",
+        name: "Star Wars Hyperspace",
+        description:
+          "Deep space starlight streaks converging toward hyperspace core",
+        badge: "Star Wars",
+      },
+      {
+        id: "tatooine-twin-suns",
+        name: "Tatooine Twin Suns",
+        description:
+          "Twin amber-gold desert suns setting over warm dusk horizon dunes",
+        badge: "Star Wars",
+      },
+      {
+        id: "cyberpunk-nightcity",
+        name: "Cyberpunk Night City",
+        description:
+          "Neon yellow & electric cyan synth skyline gradient across profile",
+        badge: "Cyberpunk",
+      },
+      {
+        id: "sakura-zen",
+        name: "Sakura Zen",
+        description: "Soft dusk plum sky with delicate rose-blossom glow",
+        badge: "Anime",
       },
     ],
     pfp_frames: [
       {
         id: "none",
         name: "No Frame",
-        description: "Clean unframed circular avatar",
+        description: "Clean circular avatar with zero extra ring or badge",
         badge: "Clean",
       },
       {
         id: "emerald-ring",
         name: "Emerald Ring",
-        description: "Crisp 2px theme-accent halo around your profile avatar",
-        badge: "Signature",
+        description:
+          "Crisp 2px #7fe3c4 accent ring with subtle soft outer glow",
+        badge: "Default",
       },
       {
         id: "neon-rotate",
-        name: "Neon Orbit",
-        description: "Smoothly rotating conic gradient ring at 120Hz",
+        name: "Neon Spin Ring",
+        description:
+          "Conic gradient ring rotating smoothly at 120Hz around your PFP",
         badge: "Animated",
       },
       {
         id: "gold-crown",
         name: "Gold Prestige",
-        description: "Warm gold-amber double ring with subtle metallic sheen",
+        description:
+          "Warm metallic gold border and prestige shine around the avatar",
         badge: "Prestige",
       },
       {
         id: "holo-prism",
         name: "Holo Prism",
-        description: "Iridescent cyan-violet-mint prism border",
+        description: "Iridescent cyan-violet-mint prism rim that shifts gently",
         badge: "Holographic",
       },
       {
         id: "pixel-badge",
-        name: "Studio Square",
-        description: "Geometric squircle avatar frame with accent corner glow",
-        badge: "Geometric",
+        name: "Studio Squircle",
+        description:
+          "Sharp 8px squircle avatar frame with high-contrast studio border",
+        badge: "Studio",
+      },
+      {
+        id: "saber-duel",
+        name: "Saber Duel",
+        description:
+          "Dual Jedi blue & Sith crimson plasma aura framing the avatar",
+        badge: "Star Wars",
+      },
+      {
+        id: "beskar-steel",
+        name: "Beskar Steel",
+        description:
+          "Brushed Mandalorian silver-titanium bevel with crisp inner rim",
+        badge: "Mandalorian",
+      },
+      {
+        id: "cyber-hud",
+        name: "Cyber HUD",
+        description:
+          "Rotating cybernetic targeting reticle in neon yellow & cyan",
+        badge: "Cyberpunk",
+      },
+      {
+        id: "sakura-halo",
+        name: "Sakura Halo",
+        description: "Soft blossom-pink petal glow orbiting your profile avatar",
+        badge: "Anime",
       },
     ],
   },

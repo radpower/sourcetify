@@ -174,3 +174,60 @@ body,
     transform: rotate(360deg);
   }
 }
+
+/* Pop Culture & Studio FX keyframes for v0.4.0 Live Spotify Preview */
+@keyframes sourcetify-saber-hum {
+  0%,
+  100% {
+    opacity: 0.88;
+    filter: brightness(1);
+  }
+  50% {
+    opacity: 1;
+    filter: brightness(1.22);
+  }
+}
+
+@keyframes sourcetify-hyperspace {
+  0% {
+    background-position: 0% 50%;
+    opacity: 0.72;
+  }
+  50% {
+    background-position: 100% 50%;
+    opacity: 1;
+  }
+  100% {
+    background-position: 200% 50%;
+    opacity: 0.72;
+  }
+}
+
+@keyframes sourcetify-glitch {
+  0%,
+  90%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  92% {
+    transform: translate3d(-1.5px, 0, 0);
+  }
+  95% {
+    transform: translate3d(1.5px, 0, 0);
+  }
+  98% {
+    transform: translate3d(-0.5px, 0, 0);
+  }
+}
+
+@keyframes sourcetify-cyber-hud {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.03);
+  }
+  100% {
+    transform: rotate(360deg) scale(1);
+  }
+}

@@ -305,7 +305,7 @@ pub async fn install_update(app: AppHandle, installer_path: String) -> Result<()
     Ok(())
 }
 
-/// Returns the compiled Sourcetify Studio version (`0.3.0`).
+/// Returns the compiled Sourcetify Studio version (`0.4.0`).
 #[tauri::command]
 pub fn get_app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
@@ -316,15 +316,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn catalog_snapshot_exposes_all_v030_catalogs() {
+    fn catalog_snapshot_exposes_all_v040_catalogs() {
         let cat = CatalogSnapshot::current();
-        assert_eq!(cat.themes.len(), 6);
+        assert_eq!(cat.themes.len(), 14);
         assert_eq!(cat.extensions.len(), 14);
         assert_eq!(cat.motion_profiles.len(), 3);
-        assert_eq!(cat.player_bar_styles.len(), 6);
-        assert_eq!(cat.button_styles.len(), 5);
-        assert_eq!(cat.profile_banners.len(), 6);
-        assert_eq!(cat.pfp_frames.len(), 6);
+        assert_eq!(cat.player_bar_styles.len(), 12);
+        assert_eq!(cat.button_styles.len(), 7);
+        assert_eq!(cat.profile_banners.len(), 10);
+        assert_eq!(cat.pfp_frames.len(), 10);
     }
 
     #[test]

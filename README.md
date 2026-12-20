@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>Sourcetify v0.3.0 — Spicetify-Style Pure-Rust Spotify Patcher, Visual Customizer &amp; 120Hz Tauri v2 Studio for Windows.</strong>
+  <strong>Sourcetify v0.4.0 — Spicetify-Style Pure-Rust Spotify Patcher, 14-Theme Pop Culture Customizer &amp; 120Hz Tauri v2 Studio for Windows.</strong>
 </p>
 
 <p align="center">
@@ -13,35 +13,33 @@
   <a href="docs/ARCHITECTURE.md">Architecture</a>
 </p>
 
-Sourcetify transforms the official Windows Spotify Desktop client with **6 curated themes**, a **Visual Customizer Studio** (animated Play Bars, button shapes, profile banners, and PFP avatar frames), **14 Anti-Lag &amp; Visual FX extensions**, and **SHA-256 verified backup/restore** — all controlled from a zero-bloat **Tauri v2 + React + Tailwind v4 Studio** powered by a pure-Rust `.spa` patcher (`sourcetify-patcher`).
+Sourcetify transforms the official Windows Spotify Desktop client (`v1.3.13+`) with **14 curated themes**, a **Pop Culture Visual Customizer Studio** (12 animated Play Bars, 7 button styles, 10 profile banners with CSP-immune custom image embedding, and 10 PFP avatar frames), **14 Anti-Lag &amp; Visual FX extensions**, and **SHA-256 verified backup/restore** — all controlled from a zero-bloat **Tauri v2 + React + Tailwind v4 Studio** powered by a pure-Rust `.spa` patcher (`sourcetify-patcher`).
 
 > **Looking for the standalone `iced` + `wgpu` native Rust client (`v0.1.0`)?**
 > The original standalone `iced` client is archived on the [`legacy-native-client`](https://github.com/radpower/sourcetify/tree/legacy-native-client) branch and the [`v0.1.0` release](https://github.com/radpower/sourcetify/releases/tag/v0.1.0). Since **v0.2.0**, Sourcetify patches the official Spotify Desktop client so you keep official audio playback, Lossless/Very High quality, Spotify Connect, and hardware media keys with zero PlayPlay DRM friction and no Spotify Developer App setup.
 
 ---
 
-## Key Features (v0.3.0)
+## Key Features (v0.4.0)
 
 ### 1. Pure-Rust Spicetify-Style Patcher (`crates/sourcetify-patcher`)
+- **Spotify `v1.3.13+` Encore & Runtime Override Engine**: Injects root-relative `/sourcetify/theme.css`, `/sourcetify/perf.css`, and `/sourcetify/extensions.js`, overrides `.encore-dark-theme` / `.encore-bright-accent-set` CSS tokens, dynamically tags Spotify DOM elements (`[data-testid="now-playing-bar"]`, `[data-testid="progress-bar"]`, play buttons, profile header, and avatar), and maintains a debounced `MutationObserver` runtime `<style id="sourcetify-runtime-override">` so lazy chunks never override Sourcetify.
+- **CSP-Immune Custom Banner Embedding**: Validated custom `https://` banner images (5 MB max, PNG/JPEG/WEBP/GIF magic-byte checked) are fetched and embedded directly inside `xpui.spa` as `/sourcetify/custom-banner.<ext>` so Spotify's strict CSP never blocks your banner.
 - **Auto-Detection & Sandbox Guard**: Automatically discovers official Spotify Desktop installations (`%APPDATA%\Spotify`, `%LOCALAPPDATA%\Spotify`, `%LOCALAPPDATA%\Programs\Spotify`, Windows Uninstall Registry, or a user-specified custom path) and detects unsupported Microsoft Store sandbox installs (`WindowsApps\SpotifyAB.*`) with a 1-click link to the official installer.
 - **SHA-256 Verified Backup & Restore**: Backs up stock `Apps\xpui.spa` and `prefs` into `%LOCALAPPDATA%\Sourcetify\backups\` with SHA-256 verification and provides 1-click **Restore Stock** to revert byte-for-byte at any time.
-- **Idempotent `.spa` Archive Injection**: Safely patches `Apps\xpui.spa` via pure-Rust `zip` handling, injecting `sourcetify/theme.css`, `sourcetify/perf.css`, and `sourcetify/extensions.js` between `<!-- sourcetify:start --> ... <!-- sourcetify:end -->` markers in `index.html`, plus enabling `app.enable-developer-mode=true` in `prefs`.
 - **Auto-Repatch Detection**: Compares `xpui.spa` SHA-256 hashes to surface `Stock`, `Patched`, or `NeedsRepatch` after official Spotify client updates.
 
-### 2. Visual Customizer Studio (`Customizer` View)
-- **6 Animated Play Bar Styles**: `stock`, `neon-pulse`, `spectrum-eq`, `aurora-sweep`, `vinyl-spin` (spinning album art), and `glass-pill` — all previewed live in `LiveSpotifyPreview`.
-- **5 Button & Control Styles**: `stock`, `pill-glow`, `squircle-sharp`, `outline-editorial`, and `tactile-3d`.
-- **6 Profile Banners + Custom `https://` Banner URL**: `none`, `emerald-aurora`, `cyber-grid`, `midnight-cosmos`, `sunset-horizon`, and `nordic-mist`, plus strict CSS-injection-safe custom `https://` banner image URLs.
-- **6 Animated PFP Avatar Frames**: `none`, `emerald-ring`, `neon-rotate`, `gold-crown`, `holo-prism`, and `pixel-badge`.
+### 2. Visual Customizer Studio & Pop Culture FX (`Customizer` View)
+- **1-Click Pop Culture Presets**: Instantly configure Theme + Play Bar + Button + Banner + PFP Frame together (`Jedi Master`, `Darth Vader`, `Night City 2077`, `Synthwave 80s`).
+- **12 Animated Play Bar Styles**: `stock`, `neon-pulse`, `spectrum-eq`, `aurora-sweep`, `vinyl-spin`, `glass-pill`, plus **Pop Culture FX** (`lightsaber-jedi`, `lightsaber-sith`, `hyperspace-jump`, `cyberpunk-glitch`, `synthwave-outrun`, `arcade-8bit`) — all previewed live in `LiveSpotifyPreview`.
+- **7 Button & Control Styles**: `stock`, `pill-glow`, `squircle-sharp`, `outline-editorial`, `tactile-3d`, `cyber-chamfer`, and `retro-arcade`.
+- **10 Profile Banners + Embedded Custom `https://` URL**: `none`, `emerald-aurora`, `cyber-grid`, `midnight-cosmos`, `sunset-horizon`, `nordic-mist`, `star-wars-hyperspace`, `tatooine-twin-suns`, `cyberpunk-nightcity`, and `sakura-zen`, plus CSP-immune custom banner image embedding.
+- **10 Animated PFP Avatar Frames**: `none`, `emerald-ring`, `neon-rotate`, `gold-crown`, `holo-prism`, `pixel-badge`, `saber-duel`, `beskar-steel`, `cyber-hud`, and `sakura-halo`.
 
-### 3. Anti-Lag, 120Hz Motion, 6 Themes & 14 Extensions
-- **6 Built-In Themes** (previewed live in `LiveSpotifyPreview` and injected into Spotify):
-  - `noir-emerald` — Deep obsidian canvas with vibrant emerald-mint accents
-  - `amoled-pitch` — True `#000000` OLED surface with high-contrast green
-  - `midnight-violet` — Deep indigo-slate with electric violet & mint highlights
-  - `nord-frost` — Arctic slate-blue with frost cyan accents
-  - `sunset-ember` — Warm charcoal with amber & coral highlights
-  - `daylight-crisp` — Clean high-contrast light mode
+### 3. Anti-Lag, 120Hz Motion, 14 Themes & 14 Extensions
+- **14 Built-In Themes** (with category filters & live `LiveSpotifyPreview`):
+  - *Studio & Classics*: `noir-emerald`, `amoled-pitch`, `midnight-violet`, `nord-frost`, `sunset-ember`, `daylight-crisp`, `spotify-classic`
+  - *Community Favorites & Pop Culture*: `catppuccin-mocha`, `dracula-night`, `tokyo-night`, `rose-pine`, `gruvbox-warm`, `cyberpunk-2077`, `star-wars-sith`
   - Plus **Custom CSS** injection and **Sync Studio Theme** toggle.
 - **14 Anti-Lag, Visual FX & Power Extensions** (with 1-click **Anti-Lag Pack** & **Visual FX Pack** quick presets):
   - *Anti-Lag & 120Hz*: `anti-lag-canvas`, `gpu-120hz-motion`

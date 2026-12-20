@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Check,
@@ -11,6 +11,7 @@ import {
   Sparkles,
   User,
   X,
+  Zap,
 } from "lucide-react";
 import type { CatalogSnapshot, PatcherConfig } from "../lib/tauri";
 import {
@@ -35,9 +36,281 @@ export interface CustomizerViewProps {
   onApplyPatch: () => void;
 }
 
+type PlayBarCategoryFilter = "All" | "Pop Culture" | "Studio FX";
+
+const PLAY_BAR_CATEGORIES: readonly PlayBarCategoryFilter[] = [
+  "All",
+  "Pop Culture",
+  "Studio FX",
+];
+
+const POP_CULTURE_PLAY_BAR_IDS = new Set([
+  "lightsaber-jedi",
+  "lightsaber-sith",
+  "hyperspace-jump",
+  "cyberpunk-glitch",
+  "synthwave-outrun",
+  "arcade-8bit",
+]);
+
+interface PopCulturePreset {
+  id: string;
+  name: string;
+  subtitle: string;
+  accentSwatch: string;
+  secondarySwatch: string;
+  patch: Partial<PatcherConfig>;
+}
+
+const POP_CULTURE_PRESETS: readonly PopCulturePreset[] = [
+  {
+    id: "jedi-master",
+    name: "Jedi Master",
+    subtitle: "Emerald Saber + Hyperspace",
+    accentSwatch: "#7fe3c4",
+    secondarySwatch: "#38bdf8",
+    patch: {
+      theme_id: "noir-emerald",
+      player_bar_style: "lightsaber-jedi",
+      button_style: "pill-glow",
+      profile_banner_preset: "star-wars-hyperspace",
+      profile_banner_url: null,
+      pfp_frame_style: "saber-duel",
+    },
+  },
+  {
+    id: "darth-vader",
+    name: "Darth Vader",
+    subtitle: "Imperial Sith + Beskar Steel",
+    accentSwatch: "#ff2a3c",
+    secondarySwatch: "#94a3b8",
+    patch: {
+      theme_id: "star-wars-sith",
+      player_bar_style: "lightsaber-sith",
+      button_style: "tactile-3d",
+      profile_banner_preset: "tatooine-twin-suns",
+      profile_banner_url: null,
+      pfp_frame_style: "beskar-steel",
+    },
+  },
+  {
+    id: "night-city-2077",
+    name: "Night City 2077",
+    subtitle: "Glitch Rail + Cyber HUD",
+    accentSwatch: "#fcee0a",
+    secondarySwatch: "#00f0ff",
+    patch: {
+      theme_id: "cyberpunk-2077",
+      player_bar_style: "cyberpunk-glitch",
+      button_style: "cyber-chamfer",
+      profile_banner_preset: "cyberpunk-nightcity",
+      profile_banner_url: null,
+      pfp_frame_style: "cyber-hud",
+    },
+  },
+  {
+    id: "synthwave-80s",
+    name: "Synthwave 80s",
+    subtitle: "Outrun Horizon + Holo Prism",
+    accentSwatch: "#a78bfa",
+    secondarySwatch: "#f472b6",
+    patch: {
+      theme_id: "midnight-violet",
+      player_bar_style: "synthwave-outrun",
+      button_style: "retro-arcade",
+      profile_banner_preset: "sunset-horizon",
+      profile_banner_url: null,
+      pfp_frame_style: "holo-prism",
+    },
+  },
+] as const;
+
+function renderPlayBarMiniDemo(styleId: string, reducedMotion: boolean) {
+  switch (styleId) {
+    case "lightsaber-jedi":
+      return (
+        <div className="flex h-5 w-full items-center gap-1 rounded-md px-1.5" style={{ backgroundColor: "var(--surface)" }}>
+          <span className="h-2 w-4 rounded-xs bg-zinc-400" />
+          <span
+            className="h-1.5 flex-1 rounded-full"
+            style={{
+              backgroundColor: "#34d399",
+              boxShadow: "0 0 8px #34d399, 0 0 14px rgba(52,211,153,0.65)",
+              animation: reducedMotion ? undefined : "sourcetify-saber-hum 1.8s ease-in-out infinite",
+            }}
+          />
+        </div>
+      );
+    case "lightsaber-sith":
+      return (
+        <div className="flex h-5 w-full items-center gap-1 rounded-md px-1.5" style={{ backgroundColor: "var(--surface)" }}>
+          <span className="h-2 w-4 rounded-xs bg-zinc-700 ring-1 ring-zinc-500" />
+          <span
+            className="h-1.5 flex-1 rounded-full"
+            style={{
+              backgroundColor: "#ff2a3c",
+              boxShadow: "0 0 8px #ff2a3c, 0 0 14px rgba(255,42,60,0.7)",
+              animation: reducedMotion ? undefined : "sourcetify-saber-hum 1.6s ease-in-out infinite",
+            }}
+          />
+        </div>
+      );
+    case "hyperspace-jump":
+      return (
+        <div
+          className="relative flex h-5 w-full items-center overflow-hidden rounded-md px-2"
+          style={{
+            background: "linear-gradient(90deg, #050814, #0f1b3d, #050814)",
+          }}
+        >
+          <span
+            className="h-0.5 w-full rounded-full"
+            style={{
+              backgroundImage:
+                "repeating-linear-gradient(90deg, #e0f2fe 0px, #e0f2fe 10px, transparent 10px, transparent 18px)",
+              backgroundSize: "200% 100%",
+              animation: reducedMotion ? undefined : "sourcetify-hyperspace 1.4s linear infinite",
+            }}
+          />
+        </div>
+      );
+    case "cyberpunk-glitch":
+      return (
+        <div
+          className="flex h-5 w-full items-center gap-1.5 rounded-md px-2"
+          style={{
+            backgroundColor: "#0a0c16",
+            borderBottom: "1px solid #00f0ff",
+            animation: reducedMotion ? undefined : "sourcetify-glitch 2.8s steps(2, end) infinite",
+          }}
+        >
+          <span className="h-1.5 w-2/3" style={{ backgroundColor: "#fcee0a" }} />
+          <span className="h-1.5 w-1/4" style={{ backgroundColor: "#00f0ff" }} />
+        </div>
+      );
+    case "synthwave-outrun":
+      return (
+        <div
+          className="flex h-5 w-full items-center rounded-md px-2"
+          style={{
+            background:
+              "linear-gradient(90deg, rgba(244,114,182,0.22), rgba(168,85,247,0.22), rgba(251,146,60,0.22))",
+          }}
+        >
+          <span
+            className="h-1.5 w-4/5 rounded-full"
+            style={{
+              background: "linear-gradient(90deg, #f472b6, #a855f7, #fb923c)",
+            }}
+          />
+        </div>
+      );
+    case "arcade-8bit":
+      return (
+        <div
+          className="flex h-5 w-full items-center gap-1 rounded-md px-1.5"
+          style={{ backgroundColor: "var(--surface)" }}
+        >
+          {[0, 1, 2, 3, 4, 5, 6].map((idx) => (
+            <span
+              key={idx}
+              className="h-2 flex-1"
+              style={{
+                backgroundColor: idx < 5 ? "var(--accent)" : "var(--raised)",
+              }}
+            />
+          ))}
+        </div>
+      );
+    case "spectrum-eq":
+      return (
+        <div
+          className="flex h-5 w-full items-end gap-1 rounded-md px-2 py-1"
+          style={{ backgroundColor: "var(--surface)" }}
+        >
+          {[0.4, 0.9, 0.6, 1.0, 0.5, 0.85, 0.45].map((h, i) => (
+            <span
+              key={i}
+              className="flex-1 rounded-t-xs"
+              style={{
+                height: `${Math.round(h * 100)}%`,
+                backgroundColor: "var(--accent)",
+                transformOrigin: "bottom",
+                animation: reducedMotion
+                  ? undefined
+                  : `sourcetify-eq-bar ${0.65 + (i % 3) * 0.18}s ease-in-out infinite alternate`,
+              }}
+            />
+          ))}
+        </div>
+      );
+    case "aurora-sweep":
+      return (
+        <div className="flex h-5 w-full items-center overflow-hidden rounded-md px-1.5" style={{ backgroundColor: "var(--surface)" }}>
+          <span
+            className="h-1.5 w-full rounded-full"
+            style={{
+              backgroundImage:
+                "linear-gradient(90deg, var(--accent), #60a5fa, #c084fc, var(--accent))",
+              backgroundSize: "200% 100%",
+              animation: reducedMotion ? undefined : "sourcetify-aurora-sweep 3s linear infinite",
+            }}
+          />
+        </div>
+      );
+    case "vinyl-spin":
+      return (
+        <div
+          className="flex h-5 w-full items-center gap-2 rounded-md px-2"
+          style={{ backgroundColor: "var(--surface)" }}
+        >
+          <span
+            className="h-3.5 w-3.5 rounded-full border border-dashed"
+            style={{
+              borderColor: "var(--accent)",
+              animation: reducedMotion ? undefined : "sourcetify-vinyl-spin 2.4s linear infinite",
+            }}
+          />
+          <span className="h-1 flex-1 rounded-full" style={{ backgroundColor: "var(--raised)" }} />
+        </div>
+      );
+    case "glass-pill":
+      return (
+        <div className="flex h-5 w-full items-center justify-center rounded-md px-2" style={{ backgroundColor: "var(--surface)" }}>
+          <span
+            className="h-3 w-4/5 rounded-full"
+            style={{
+              backgroundColor: "var(--raised)",
+              border: "1px solid var(--line-strong)",
+            }}
+          />
+        </div>
+      );
+    case "neon-pulse":
+      return (
+        <div className="flex h-5 w-full items-center rounded-md px-2" style={{ backgroundColor: "var(--surface)" }}>
+          <span
+            className="h-1.5 w-3/4 rounded-full"
+            style={{
+              backgroundColor: "var(--accent)",
+              animation: reducedMotion ? undefined : "sourcetify-neon-pulse 2s ease-in-out infinite",
+            }}
+          />
+        </div>
+      );
+    case "stock":
+    default:
+      return (
+        <div className="flex h-5 w-full items-center rounded-md px-2" style={{ backgroundColor: "var(--surface)" }}>
+          <span className="h-1 w-2/3 rounded-full" style={{ backgroundColor: "var(--muted)" }} />
+        </div>
+      );
+  }
+}
+
 function renderButtonMiniDemo(styleId: string) {
   const baseClass =
-    "inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-semibold";
+    "inline-flex shrink-0 items-center gap-1 px-2.5 py-1 text-[10px] font-semibold";
   switch (styleId) {
     case "pill-glow":
       return (
@@ -88,6 +361,34 @@ function renderButtonMiniDemo(styleId: string) {
           }}
         >
           Play
+        </span>
+      );
+    case "cyber-chamfer":
+      return (
+        <span
+          className={baseClass}
+          style={{
+            backgroundColor: "var(--accent)",
+            color: "var(--on-accent)",
+            clipPath:
+              "polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px)",
+          }}
+        >
+          Play
+        </span>
+      );
+    case "retro-arcade":
+      return (
+        <span
+          className={`${baseClass} font-mono`}
+          style={{
+            backgroundColor: "var(--accent)",
+            color: "var(--on-accent)",
+            border: "1.5px solid var(--fg)",
+            boxShadow: "2px 2px 0 var(--fg)",
+          }}
+        >
+          PLAY
         </span>
       );
     case "stock":
@@ -141,6 +442,32 @@ function renderPfpFrameDemo(frameId: string, reducedMotion: boolean) {
           backgroundColor: "var(--accent)",
           borderRadius: "8px",
         };
+      case "saber-duel":
+        return {
+          background:
+            "conic-gradient(from 0deg, #34d399 0deg 175deg, #ff2a3c 180deg 355deg, #34d399 360deg)",
+          animation: reducedMotion
+            ? undefined
+            : "sourcetify-ring-rotate 3s linear infinite",
+        };
+      case "beskar-steel":
+        return {
+          background:
+            "linear-gradient(135deg, #e2e8f0, #64748b, #cbd5e1, #334155)",
+        };
+      case "cyber-hud":
+        return {
+          background:
+            "conic-gradient(from 45deg, #fcee0a 0deg 80deg, transparent 80deg 100deg, #00f0ff 100deg 260deg, transparent 260deg 280deg, #fcee0a 280deg 360deg)",
+          animation: reducedMotion
+            ? undefined
+            : "sourcetify-cyber-hud 2.6s ease-in-out infinite",
+        };
+      case "sakura-halo":
+        return {
+          background:
+            "conic-gradient(from 0deg, #f472b6, #fbcfe8, #fda4af, #f472b6)",
+        };
       case "none":
       default:
         return {
@@ -189,6 +516,8 @@ export function CustomizerView({
   const reducedMotion = config.reduced_motion;
   const springTransition = reducedMotion ? SPRING_INSTANT : SPRING_SNAPPY;
 
+  const [playBarFilter, setPlayBarFilter] =
+    useState<PlayBarCategoryFilter>("All");
   const [bannerUrlDraft, setBannerUrlDraft] = useState(
     config.profile_banner_url ?? "",
   );
@@ -199,6 +528,18 @@ export function CustomizerView({
       : null;
   const draftInvalid =
     bannerUrlDraft.trim().length > 0 && sanitizedDraft === null;
+
+  const filteredPlayBars = useMemo(() => {
+    if (playBarFilter === "All") return catalog.player_bar_styles;
+    if (playBarFilter === "Pop Culture") {
+      return catalog.player_bar_styles.filter((s) =>
+        POP_CULTURE_PLAY_BAR_IDS.has(s.id),
+      );
+    }
+    return catalog.player_bar_styles.filter(
+      (s) => !POP_CULTURE_PLAY_BAR_IDS.has(s.id),
+    );
+  }, [catalog.player_bar_styles, playBarFilter]);
 
   const activePlayBar = catalog.player_bar_styles.find(
     (s) => s.id === config.player_bar_style,
@@ -227,12 +568,15 @@ export function CustomizerView({
 
   return (
     <div className="relative mx-auto flex w-full max-w-6xl flex-col gap-5 pb-24">
-      {/* Studio Header Card */}
-      <div className="bento-card flex flex-col gap-3 p-5">
+      {/* Studio Header + 1-Click Pop Culture Presets Bar */}
+      <div className="bento-card flex flex-col gap-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-col gap-1">
             <div className="flex items-center gap-2.5">
-              <Sparkles className="h-4.5 w-4.5" style={{ color: "var(--accent)" }} />
+              <Sparkles
+                className="h-4.5 w-4.5"
+                style={{ color: "var(--accent)" }}
+              />
               <h1 className="font-brand text-xl font-semibold tracking-tight text-fg">
                 Visual Customizer Studio
               </h1>
@@ -243,12 +587,13 @@ export function CustomizerView({
                   backgroundColor: "var(--accent-soft)",
                 }}
               >
-                v0.3.0 Live Preview
+                v0.4.0 Pop Culture FX
               </span>
             </div>
             <p className="text-xs text-muted">
               Customize Spotify&apos;s animated player bar, button shapes,
-              profile banner, and PFP avatar frame with instant GPU preview.
+              profile banner, and PFP avatar frame — injected with Encore CSS
+              overrides and CSP-immune embedded banners.
             </p>
           </div>
 
@@ -260,7 +605,10 @@ export function CustomizerView({
                 border: "1px solid var(--line)",
               }}
             >
-              Bar: <strong className="text-fg">{activePlayBar?.name ?? config.player_bar_style}</strong>
+              Bar:{" "}
+              <strong className="text-fg">
+                {activePlayBar?.name ?? config.player_bar_style}
+              </strong>
             </span>
             <span
               className="rounded-lg px-2.5 py-1 text-muted"
@@ -269,7 +617,10 @@ export function CustomizerView({
                 border: "1px solid var(--line)",
               }}
             >
-              Buttons: <strong className="text-fg">{activeButton?.name ?? config.button_style}</strong>
+              Buttons:{" "}
+              <strong className="text-fg">
+                {activeButton?.name ?? config.button_style}
+              </strong>
             </span>
             <span
               className="rounded-lg px-2.5 py-1 text-muted"
@@ -278,8 +629,82 @@ export function CustomizerView({
                 border: "1px solid var(--line)",
               }}
             >
-              Frame: <strong className="text-fg">{activePfp?.name ?? config.pfp_frame_style}</strong>
+              Frame:{" "}
+              <strong className="text-fg">
+                {activePfp?.name ?? config.pfp_frame_style}
+              </strong>
             </span>
+          </div>
+        </div>
+
+        {/* 1-Click Pop Culture Presets Bar */}
+        <div
+          className="flex flex-col gap-2.5 rounded-xl p-3.5"
+          style={{
+            backgroundColor: "var(--panel)",
+            border: "1px solid var(--line)",
+          }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-fg">
+              <Zap className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+              1-Click Pop Culture Presets
+            </div>
+            <span className="font-mono text-[10px] text-faint">
+              Sets Theme + Play Bar + Button + Banner + PFP Frame
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {POP_CULTURE_PRESETS.map((preset) => {
+              const active =
+                config.theme_id === preset.patch.theme_id &&
+                config.player_bar_style === preset.patch.player_bar_style &&
+                config.button_style === preset.patch.button_style &&
+                config.profile_banner_preset ===
+                  preset.patch.profile_banner_preset &&
+                config.pfp_frame_style === preset.patch.pfp_frame_style;
+
+              return (
+                <motion.button
+                  key={preset.id}
+                  type="button"
+                  whileTap={reducedMotion ? undefined : { scale: 0.98 }}
+                  transition={springTransition}
+                  onClick={() => onUpdateConfig(preset.patch)}
+                  className="flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors"
+                  style={{
+                    backgroundColor: active
+                      ? "var(--accent-soft)"
+                      : "var(--surface)",
+                    border: `1px solid ${
+                      active ? "var(--accent)" : "var(--line)"
+                    }`,
+                  }}
+                >
+                  <span
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg"
+                    style={{
+                      background: `linear-gradient(135deg, ${preset.accentSwatch}, ${preset.secondarySwatch})`,
+                    }}
+                  />
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate font-brand text-xs font-semibold text-fg">
+                      {preset.name}
+                    </span>
+                    <span className="truncate text-[10px] text-muted">
+                      {preset.subtitle}
+                    </span>
+                  </div>
+                  {active && (
+                    <Check
+                      className="h-3.5 w-3.5 shrink-0"
+                      style={{ color: "var(--accent)" }}
+                    />
+                  )}
+                </motion.button>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -292,25 +717,53 @@ export function CustomizerView({
           animate="animate"
           className="flex flex-col gap-5 lg:col-span-7"
         >
-          {/* 1. Animated Play Bar */}
+          {/* 1. Animated Play Bar (12 styles + category filter + animated mini-bars) */}
           <motion.section
             variants={reducedMotion ? undefined : BENTO_ITEM}
             className="bento-card flex flex-col gap-3.5 p-5"
           >
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Disc3 className="h-4 w-4" style={{ color: "var(--accent)" }} />
+                <Disc3
+                  className="h-4 w-4"
+                  style={{ color: "var(--accent)" }}
+                />
                 <h2 className="font-brand text-sm font-semibold text-fg">
                   Animated Play Bar
                 </h2>
+                <span className="font-mono text-[11px] text-faint">
+                  ({catalog.player_bar_styles.length})
+                </span>
               </div>
-              <span className="font-mono text-[11px] text-faint">
-                {catalog.player_bar_styles.length} presets
-              </span>
+
+              <div className="flex items-center gap-1.5">
+                {PLAY_BAR_CATEGORIES.map((cat) => {
+                  const active = playBarFilter === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setPlayBarFilter(cat)}
+                      className="cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors"
+                      style={{
+                        color: active ? "var(--on-accent)" : "var(--muted)",
+                        backgroundColor: active
+                          ? "var(--accent)"
+                          : "var(--panel)",
+                        border: `1px solid ${
+                          active ? "var(--accent)" : "var(--line)"
+                        }`,
+                      }}
+                    >
+                      {cat}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {catalog.player_bar_styles.map((styleMeta) => {
+              {filteredPlayBars.map((styleMeta) => {
                 const selected = config.player_bar_style === styleMeta.id;
                 return (
                   <motion.button
@@ -353,6 +806,9 @@ export function CustomizerView({
                         )}
                       </div>
                     </div>
+
+                    {renderPlayBarMiniDemo(styleMeta.id, reducedMotion)}
+
                     <p className="text-[11px] leading-relaxed text-muted">
                       {styleMeta.description}
                     </p>
@@ -362,7 +818,7 @@ export function CustomizerView({
             </div>
           </motion.section>
 
-          {/* 2. Buttons & Controls */}
+          {/* 2. Buttons & Controls (7 styles) */}
           <motion.section
             variants={reducedMotion ? undefined : BENTO_ITEM}
             className="bento-card flex flex-col gap-3.5 p-5"
@@ -391,9 +847,7 @@ export function CustomizerView({
                     type="button"
                     whileTap={reducedMotion ? undefined : { scale: 0.985 }}
                     transition={springTransition}
-                    onClick={() =>
-                      onUpdateConfig({ button_style: btnMeta.id })
-                    }
+                    onClick={() => onUpdateConfig({ button_style: btnMeta.id })}
                     className="flex cursor-pointer items-center justify-between gap-3 rounded-xl p-3.5 text-left transition-colors"
                     style={{
                       backgroundColor: selected
@@ -404,14 +858,14 @@ export function CustomizerView({
                       }`,
                     }}
                   >
-                    <div className="flex flex-col gap-1">
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-brand text-xs font-semibold text-fg">
+                        <span className="truncate font-brand text-xs font-semibold text-fg">
                           {btnMeta.name}
                         </span>
                         {selected && (
                           <Check
-                            className="h-3.5 w-3.5"
+                            className="h-3.5 w-3.5 shrink-0"
                             style={{ color: "var(--accent)" }}
                           />
                         )}
@@ -427,7 +881,7 @@ export function CustomizerView({
             </div>
           </motion.section>
 
-          {/* 3. Profile Banner */}
+          {/* 3. Profile Banner (10 presets + CSP-immune custom https:// URL) */}
           <motion.section
             variants={reducedMotion ? undefined : BENTO_ITEM}
             className="bento-card flex flex-col gap-3.5 p-5"
@@ -443,7 +897,8 @@ export function CustomizerView({
                 </h2>
               </div>
               <span className="font-mono text-[11px] text-faint">
-                {activeBanner?.name ?? config.profile_banner_preset}
+                {activeBanner?.name ?? config.profile_banner_preset} (
+                {catalog.profile_banners.length})
               </span>
             </div>
 
@@ -507,7 +962,7 @@ export function CustomizerView({
               })}
             </div>
 
-            {/* Custom https:// Image URL input */}
+            {/* Custom https:// Image URL input (embedded into xpui.spa on patch) */}
             <div
               className="flex flex-col gap-2 rounded-xl p-3"
               style={{
@@ -521,7 +976,8 @@ export function CustomizerView({
                   className="text-[11px] font-medium text-muted"
                 >
                   Custom Banner Image URL (strict{" "}
-                  <code className="font-mono text-fg">https://</code>)
+                  <code className="font-mono text-fg">https://</code> · bundled
+                  into <code className="font-mono text-fg">xpui.spa</code>)
                 </label>
                 {config.profile_banner_url && (
                   <span
@@ -591,7 +1047,7 @@ export function CustomizerView({
             </div>
           </motion.section>
 
-          {/* 4. PFP Avatar Frame */}
+          {/* 4. PFP Avatar Frame (10 frames) */}
           <motion.section
             variants={reducedMotion ? undefined : BENTO_ITEM}
             className="bento-card flex flex-col gap-3.5 p-5"

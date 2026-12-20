@@ -20,8 +20,8 @@ pub use backup::{
 pub use catalog::{
     ALL_BUTTON_STYLES, ALL_EXTENSIONS, ALL_MOTION_PROFILES, ALL_PFP_FRAMES, ALL_PLAYER_BAR_STYLES,
     ALL_PROFILE_BANNERS, ALL_THEMES, ElementStyleMeta, ExtensionMeta, MotionProfileMeta, ThemeMeta,
-    generate_customization_css, generate_extensions_js, generate_perf_css, generate_theme_css,
-    sanitize_banner_url,
+    generate_customization_css, generate_customization_css_with_banner, generate_extensions_js,
+    generate_extensions_js_with_banner, generate_perf_css, generate_theme_css, sanitize_banner_url,
 };
 pub use config::{
     DEFAULT_BUTTON_STYLE, DEFAULT_MOTION_PROFILE, DEFAULT_PFP_FRAME_STYLE,
@@ -35,8 +35,9 @@ pub use detect::{
 };
 pub use prefs::{is_developer_mode_enabled, set_developer_mode};
 pub use spa::{
-    SOURCETIFY_END_MARKER, SOURCETIFY_START_MARKER, is_spa_patched, patch_index_html, patch_spa,
-    patch_spa_with_config, read_spa_manifest_version, strip_index_html,
+    MAX_BANNER_IMAGE_BYTES, SOURCETIFY_END_MARKER, SOURCETIFY_START_MARKER, detect_image_extension,
+    is_spa_patched, patch_index_html, patch_spa, patch_spa_with_assets, patch_spa_with_config,
+    read_spa_manifest_version, strip_index_html,
 };
 
 /// Patcher result alias.
@@ -240,6 +241,7 @@ mod tests {
                 .read_to_string(&mut html)
                 .expect("read html");
             assert_eq!(html.matches(SOURCETIFY_START_MARKER).count(), 1);
+            assert!(html.contains("/sourcetify/theme.css"));
 
             let mut theme = String::new();
             zip.by_name("sourcetify/theme.css")
@@ -247,6 +249,7 @@ mod tests {
                 .read_to_string(&mut theme)
                 .expect("read theme");
             assert!(theme.contains("midnight-violet"));
+            assert!(theme.contains(".encore-dark-theme"));
         }
 
         // 3. Re-apply idempotently with a different theme (no duplicate markers or zip entries).
@@ -318,6 +321,34 @@ mod tests {
             std::fs::read(&xpui_path).expect("v2 bytes"),
             new_stock_bytes
         );
+
+        // 6. Verify CSP-immune custom banner embedding replaces cleanly on re-patch.
+        let png_bytes: Vec<u8> = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
+        patch_spa_with_assets(
+            &xpui_path,
+            "/* theme */",
+            "/* perf */",
+            "/* js */",
+            Some(("sourcetify/custom-banner.png", &png_bytes)),
+        )
+        .expect("embed png banner");
+        {
+            let f = std::fs::File::open(&xpui_path).expect("open spa with banner");
+            let mut zip = ZipArchive::new(f).expect("zip");
+            let mut embedded = Vec::new();
+            zip.by_name("sourcetify/custom-banner.png")
+                .expect("embedded banner")
+                .read_to_end(&mut embedded)
+                .expect("read embedded");
+            assert_eq!(embedded, png_bytes);
+        }
+        // Re-patch without banner strips old sourcetify/custom-banner.png cleanly.
+        patch_spa(&xpui_path, "/* theme2 */", "/* perf2 */", "/* js2 */").expect("repatch clean");
+        {
+            let f = std::fs::File::open(&xpui_path).expect("open spa without banner");
+            let mut zip = ZipArchive::new(f).expect("zip");
+            assert!(zip.by_name("sourcetify/custom-banner.png").is_err());
+        }
     }
 
     #[test]

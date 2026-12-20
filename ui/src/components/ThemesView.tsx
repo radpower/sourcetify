@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Check,
@@ -64,6 +64,16 @@ const CSS_SNIPPETS: readonly CustomSnippet[] = [
   },
 ];
 
+type ThemeFilter = "all" | "pop-culture" | "classic" | "dark" | "light";
+
+const THEME_FILTERS: readonly { id: ThemeFilter; label: string }[] = [
+  { id: "all", label: `All (${THEME_PRESETS.length})` },
+  { id: "pop-culture", label: "Pop Culture" },
+  { id: "classic", label: "Spicetify Classics" },
+  { id: "dark", label: "Dark" },
+  { id: "light", label: "Light" },
+];
+
 export function ThemesView({
   selectedTheme,
   syncStudioTheme,
@@ -83,9 +93,26 @@ export function ThemesView({
   onApplyPatch,
 }: ThemesViewProps) {
   const [hoveredThemeId, setHoveredThemeId] = useState<string | null>(null);
+  const [themeFilter, setThemeFilter] = useState<ThemeFilter>("all");
   const [cssEditorOpen, setCssEditorOpen] = useState(
     customCss.trim().length > 0,
   );
+
+  const filteredThemes = useMemo(() => {
+    switch (themeFilter) {
+      case "pop-culture":
+        return THEME_PRESETS.filter((p) => p.category === "pop-culture");
+      case "classic":
+        return THEME_PRESETS.filter((p) => p.category === "classic");
+      case "dark":
+        return THEME_PRESETS.filter((p) => !p.isLight);
+      case "light":
+        return THEME_PRESETS.filter((p) => p.isLight);
+      case "all":
+      default:
+        return THEME_PRESETS;
+    }
+  }, [themeFilter]);
 
   const previewThemeId = hoveredThemeId ?? selectedTheme;
   const activePreset = getThemePreset(selectedTheme);
@@ -139,7 +166,7 @@ export function ThemesView({
                 border: "1px solid var(--line)",
               }}
             >
-              6 Presets · WCAG AA
+              {THEME_PRESETS.length} Presets · WCAG AA
             </span>
           </div>
           <p className="text-sm text-muted">
@@ -227,16 +254,38 @@ export function ThemesView({
         </div>
       </motion.section>
 
-      {/* Main Split: 6-Card Bento Grid + Live Spotify Preview */}
+      {/* Main Split: 14-Card Bento Grid + Live Spotify Preview */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        {/* 6 Theme Cards Grid */}
+        {/* 14 Theme Cards Grid */}
         <motion.section
           variants={reducedMotion ? undefined : BENTO_ITEM}
           className="bento-card p-4 xl:col-span-7"
         >
-          <div className="mb-3 flex items-center justify-between px-1">
-            <div className="text-xs font-medium uppercase tracking-wider text-muted">
-              Curated Palettes
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {THEME_FILTERS.map((filter) => {
+                const isActive = themeFilter === filter.id;
+                return (
+                  <button
+                    key={filter.id}
+                    type="button"
+                    onClick={() => setThemeFilter(filter.id)}
+                    aria-pressed={isActive}
+                    className="cursor-pointer rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors"
+                    style={{
+                      backgroundColor: isActive
+                        ? "var(--accent-soft)"
+                        : "var(--panel)",
+                      color: isActive ? "var(--accent)" : "var(--muted)",
+                      border: `1px solid ${
+                        isActive ? "var(--accent)" : "var(--line)"
+                      }`,
+                    }}
+                  >
+                    {filter.label}
+                  </button>
+                );
+              })}
             </div>
             <div className="font-mono text-[11px] text-faint">
               Active: <span className="text-fg">{activePreset.name}</span>
@@ -244,7 +293,7 @@ export function ThemesView({
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {THEME_PRESETS.map((preset) => {
+            {filteredThemes.map((preset) => {
               const isSelected = preset.id === selectedTheme;
               const isHovered = preset.id === hoveredThemeId;
               return (

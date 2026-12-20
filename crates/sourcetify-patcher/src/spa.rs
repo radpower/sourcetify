@@ -1,6 +1,7 @@
 use std::fs::File;
 use std::io::{Read as _, Write as _};
 use std::path::Path;
+use std::time::Duration;
 
 use serde::Deserialize;
 use zip::write::SimpleFileOptions;
@@ -8,7 +9,8 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::backup::compute_file_sha256;
 use crate::catalog::{
-    generate_customization_css, generate_extensions_js, generate_perf_css, generate_theme_css,
+    generate_customization_css_with_banner, generate_extensions_js_with_banner, generate_perf_css,
+    generate_theme_css, sanitize_banner_url,
 };
 use crate::config::PatcherConfig;
 use crate::{PatcherError, Result};
@@ -16,11 +18,9 @@ use crate::{PatcherError, Result};
 pub const SOURCETIFY_START_MARKER: &str = "<!-- sourcetify:start -->";
 pub const SOURCETIFY_END_MARKER: &str = "<!-- sourcetify:end -->";
 
-const INJECTED_FILES: [&str; 3] = [
-    "sourcetify/theme.css",
-    "sourcetify/perf.css",
-    "sourcetify/extensions.js",
-];
+/// Maximum permitted custom banner image size embedded into `xpui.spa` (5 MiB).
+pub const MAX_BANNER_IMAGE_BYTES: usize = 5 * 1024 * 1024;
+const BANNER_FETCH_TIMEOUT_SECS: u64 = 10;
 
 #[derive(Deserialize)]
 struct SpaManifest {
@@ -28,16 +28,76 @@ struct SpaManifest {
     version: Option<String>,
 }
 
-/// Idempotently injects Sourcetify `<link>` and `<script>` tags into `index.html`
-/// delimited by `<!-- sourcetify:start -->` and `<!-- sourcetify:end -->`.
+/// Detects supported raster image formats (PNG, JPEG, GIF, WEBP) by magic bytes.
+#[must_use]
+pub fn detect_image_extension(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+        Some("png")
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("jpg")
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some("gif")
+    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some("webp")
+    } else {
+        None
+    }
+}
+
+fn fetch_custom_banner_image(raw_url: &str) -> Option<(&'static str, Vec<u8>)> {
+    let safe_url = sanitize_banner_url(Some(raw_url))?;
+    let handle = std::thread::spawn(move || -> Option<(&'static str, Vec<u8>)> {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .ok()?;
+        rt.block_on(async move {
+            let client = reqwest::Client::builder()
+                .timeout(Duration::from_secs(BANNER_FETCH_TIMEOUT_SECS))
+                .user_agent("Sourcetify/0.4.0")
+                .build()
+                .ok()?;
+
+            let mut resp = client.get(&safe_url).send().await.ok()?;
+            if !resp.status().is_success() {
+                return None;
+            }
+            if let Some(len) = resp.content_length()
+                && len > MAX_BANNER_IMAGE_BYTES as u64
+            {
+                return None;
+            }
+
+            let mut buf = Vec::with_capacity(
+                resp.content_length()
+                    .and_then(|n| usize::try_from(n).ok())
+                    .map_or(16 * 1024, |n| n.min(MAX_BANNER_IMAGE_BYTES)),
+            );
+            while let Some(chunk) = resp.chunk().await.ok()? {
+                if buf.len().saturating_add(chunk.len()) > MAX_BANNER_IMAGE_BYTES {
+                    return None;
+                }
+                buf.extend_from_slice(&chunk);
+            }
+
+            let ext = detect_image_extension(&buf)?;
+            Some((ext, buf))
+        })
+    });
+
+    handle.join().ok().flatten()
+}
+
+/// Idempotently injects root-relative `/sourcetify/*` `<link>` and `<script>` tags into
+/// `index.html` delimited by `<!-- sourcetify:start -->` and `<!-- sourcetify:end -->`.
 #[must_use]
 pub fn patch_index_html(html: &str) -> String {
     let cleaned = strip_index_html(html);
     let snippet = format!(
         "{SOURCETIFY_START_MARKER}\n\
-         <link rel=\"stylesheet\" href=\"sourcetify/theme.css\" />\n\
-         <link rel=\"stylesheet\" href=\"sourcetify/perf.css\" />\n\
-         <script defer src=\"sourcetify/extensions.js\"></script>\n\
+         <link rel=\"stylesheet\" href=\"/sourcetify/theme.css\" />\n\
+         <link rel=\"stylesheet\" href=\"/sourcetify/perf.css\" />\n\
+         <script defer src=\"/sourcetify/extensions.js\"></script>\n\
          {SOURCETIFY_END_MARKER}\n"
     );
 
@@ -136,6 +196,18 @@ pub fn patch_spa(
     perf_css: &str,
     extensions_js: &str,
 ) -> Result<String> {
+    patch_spa_with_assets(spa_path, theme_css, perf_css, extensions_js, None)
+}
+
+/// Patches `spa_path` atomically with core Sourcetify assets plus an optional embedded
+/// binary asset (e.g. `("sourcetify/custom-banner.png", bytes)`).
+pub fn patch_spa_with_assets(
+    spa_path: &Path,
+    theme_css: &str,
+    perf_css: &str,
+    extensions_js: &str,
+    extra_asset: Option<(&str, &[u8])>,
+) -> Result<String> {
     let src_file = File::open(spa_path)?;
     let mut archive = ZipArchive::new(src_file).map_err(|err| {
         PatcherError::SpaError(format!("failed to open {}: {err}", spa_path.display()))
@@ -154,10 +226,7 @@ pub fn patch_spa(
                 .map_err(|err| PatcherError::SpaError(err.to_string()))?;
             let name = entry.name().to_string();
 
-            if INJECTED_FILES
-                .iter()
-                .any(|injected| name.eq_ignore_ascii_case(injected))
-            {
+            if name.to_ascii_lowercase().starts_with("sourcetify/") {
                 continue;
             }
 
@@ -218,6 +287,15 @@ pub fn patch_spa(
             writer.write_all(content.as_bytes())?;
         }
 
+        if let Some((asset_zip_path, asset_bytes)) = extra_asset {
+            let bin_opts =
+                SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+            writer
+                .start_file(asset_zip_path, bin_opts)
+                .map_err(|err| PatcherError::SpaError(err.to_string()))?;
+            writer.write_all(asset_bytes)?;
+        }
+
         let finished_file = writer
             .finish()
             .map_err(|err| PatcherError::SpaError(err.to_string()))?;
@@ -232,19 +310,38 @@ pub fn patch_spa(
     Ok(sha256)
 }
 
-/// Composes the combined `sourcetify/theme.css` payload (`generate_theme_css` +
-/// `generate_customization_css`) and patches `spa_path` using `config`.
+/// Composes the combined `sourcetify/theme.css` payload, optionally downloads & embeds a CSP-immune
+/// custom banner image inside `xpui.spa`, and patches `spa_path` using `config`.
 pub fn patch_spa_with_config(spa_path: &Path, config: &PatcherConfig) -> Result<String> {
+    let fetched_banner = config
+        .profile_banner_url
+        .as_deref()
+        .and_then(fetch_custom_banner_image);
+
+    let embedded_zip_rel = fetched_banner
+        .as_ref()
+        .map(|(ext, _)| format!("sourcetify/custom-banner.{ext}"));
+    let embedded_web_path = embedded_zip_rel.as_deref().map(|rel| format!("/{rel}"));
+
     let mut theme_css = generate_theme_css(&config.theme_id, &config.custom_css);
     theme_css.push('\n');
-    theme_css.push_str(&generate_customization_css(config));
+    theme_css.push_str(&generate_customization_css_with_banner(
+        config,
+        embedded_web_path.as_deref(),
+    ));
     let perf_css = generate_perf_css(
         &config.enabled_extensions,
         &config.motion_profile,
         config.reduced_motion,
     );
-    let extensions_js = generate_extensions_js(config);
-    patch_spa(spa_path, &theme_css, &perf_css, &extensions_js)
+    let extensions_js = generate_extensions_js_with_banner(config, embedded_web_path.as_deref());
+
+    let extra_asset = match (&embedded_zip_rel, &fetched_banner) {
+        (Some(path), Some((_, bytes))) => Some((path.as_str(), bytes.as_slice())),
+        _ => None,
+    };
+
+    patch_spa_with_assets(spa_path, &theme_css, &perf_css, &extensions_js, extra_asset)
 }
 
 #[cfg(test)]
@@ -252,11 +349,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn patch_index_html_is_idempotent() {
+    fn patch_index_html_uses_leading_slash_and_is_idempotent() {
         let stock = "<!doctype html><html><head><title>Spotify</title></head><body></body></html>";
         let once = patch_index_html(stock);
         assert!(once.contains(SOURCETIFY_START_MARKER));
-        assert!(once.contains("sourcetify/theme.css"));
+        assert!(once.contains("href=\"/sourcetify/theme.css\""));
+        assert!(once.contains("href=\"/sourcetify/perf.css\""));
+        assert!(once.contains("src=\"/sourcetify/extensions.js\""));
         assert!(once.contains("</head>"));
 
         let twice = patch_index_html(&once);
@@ -265,5 +364,23 @@ mod tests {
         let stripped = strip_index_html(&twice);
         assert!(!stripped.contains(SOURCETIFY_START_MARKER));
         assert!(stripped.contains("<title>Spotify</title>"));
+    }
+
+    #[test]
+    fn detects_image_magic_bytes_safely() {
+        assert_eq!(
+            detect_image_extension(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0x00]),
+            Some("png")
+        );
+        assert_eq!(
+            detect_image_extension(&[0xFF, 0xD8, 0xFF, 0xE0]),
+            Some("jpg")
+        );
+        assert_eq!(detect_image_extension(b"GIF89a..."), Some("gif"));
+        assert_eq!(
+            detect_image_extension(b"RIFF\x00\x00\x00\x00WEBP"),
+            Some("webp")
+        );
+        assert_eq!(detect_image_extension(b"<html>not an image</html>"), None);
     }
 }
