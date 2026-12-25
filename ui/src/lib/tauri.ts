@@ -60,6 +60,15 @@ export interface PatcherConfig {
   spotify_hardware_acceleration: boolean | null;
   start_with_windows: boolean;
   global_hotkeys: boolean;
+  low_ram_launch_flags: boolean;
+  auto_trim_ram: boolean;
+}
+
+export interface RamTrimReport {
+  trimmed_processes: number;
+  ram_before_mb: number;
+  ram_after_mb: number;
+  freed_mb: number;
 }
 
 export interface SpotifyHealth {
@@ -274,7 +283,7 @@ const MOCK_PATCHED_SHA =
   "f4e91c7b204a89d31e5b72089c4d1f23a6b8c0e49d1735a2b8f6e1047c3d9941";
 
 let mockState: SystemState = {
-  app_version: "0.7.1",
+  app_version: "0.8.0",
   github_repo: "radpower/sourcetify",
   config: {
     theme_id: "noir-emerald",
@@ -307,6 +316,8 @@ let mockState: SystemState = {
     spotify_hardware_acceleration: null,
     start_with_windows: false,
     global_hotkeys: false,
+    low_ram_launch_flags: false,
+    auto_trim_ram: false,
   },
   detection: {
     status: "FoundOfficial",
@@ -326,6 +337,14 @@ let mockState: SystemState = {
   plugin_diagnostics: {},
   catalog: {
     themes: [
+      {
+        id: "liquid-glass",
+        name: "Liquid Glass",
+        description:
+          "Rustify-inspired frosted obsidian glass with specular borders and icy mint accents",
+        is_light: false,
+        swatches: ["#090b10", "#121621", "#8cebd0"],
+      },
       {
         id: "noir-emerald",
         name: "Noir Emerald",
@@ -621,6 +640,46 @@ let mockState: SystemState = {
           "Click the now-playing album cover to inspect high-resolution artwork in a clean lightbox.",
         impact_badge: "Zero Overhead",
       },
+      {
+        id: "ram-saver-engine",
+        name: "Ultra-Light RAM Saver",
+        category: "Anti-Lag",
+        description:
+          "Blocks Canvas/video/Sentry bloat, enables lazy cover decoding, virtualizes tracklist paint, and pauses animations when unfocused.",
+        impact_badge: "Max RAM Drop",
+      },
+      {
+        id: "ambient-window-bleed",
+        name: "Ambient Window Color Bleed",
+        category: "Visual 120Hz",
+        description:
+          "Casts a soft zero-blur radial color bleed from the active album cover across the main Spotify stage.",
+        impact_badge: "Zero Blur Cost",
+      },
+      {
+        id: "icon-only-sidebar",
+        name: "Icon-Only Compact Rail",
+        category: "Clean UI",
+        description:
+          "Collapses the left library sidebar into a Rustify-style sleek 72px icon rail to reclaim stage width and reduce repaints.",
+        impact_badge: "Low Overhead",
+      },
+      {
+        id: "rustify-lyrics",
+        name: "Cinema Synced Lyrics",
+        category: "Player & FX",
+        description:
+          "Centers synced lyrics with top/bottom gradient fade masks, dimmed inactive lines, and bright active emphasis.",
+        impact_badge: "Low Overhead",
+      },
+      {
+        id: "focus-cover-mode",
+        name: "Focus Cover Stage (Alt+F)",
+        category: "Player & FX",
+        description:
+          "Press Alt+F (or Ctrl+K) to toggle a minimalist centered HD album cover glass view above the playback dock.",
+        impact_badge: "Low Overhead",
+      },
     ],
     motion_profiles: [
       {
@@ -687,6 +746,13 @@ let mockState: SystemState = {
         description:
           "Crisp emerald-white plasma seekbar blade scoped strictly to played progress",
         badge: "Blade",
+      },
+      {
+        id: "liquid-dock",
+        name: "Liquid Glass Dock",
+        description:
+          "Floating translucent glass capsule dock with specular top rim and zero heavy blur",
+        badge: "Liquid",
       },
       {
         id: "lightsaber-sith",
@@ -1232,6 +1298,18 @@ export async function clearSpotifyCache(): Promise<number> {
 export async function restartSpotifyClean(): Promise<void> {
   if (!isTauriRuntime()) return;
   return invoke<void>("restart_spotify_clean");
+}
+
+export async function trimSpotifyRam(): Promise<RamTrimReport> {
+  if (!isTauriRuntime()) {
+    return {
+      trimmed_processes: 6,
+      ram_before_mb: 684,
+      ram_after_mb: 298,
+      freed_mb: 386,
+    };
+  }
+  return invoke<RamTrimReport>("trim_spotify_ram");
 }
 
 export async function applyPatchSafeMode(): Promise<PatchResult> {

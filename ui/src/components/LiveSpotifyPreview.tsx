@@ -218,6 +218,10 @@ export function LiveSpotifyPreview({
   const [eqHeights, setEqHeights] = useState<number[]>([0.4, 0.78, 0.56, 0.9, 0.35]);
 
   const compactSidebar = enabledExtensions.includes("compact-sidebar");
+  const iconOnlySidebar = enabledExtensions.includes("icon-only-sidebar");
+  const ambientBleed = enabledExtensions.includes("ambient-window-bleed");
+  const isFloatingDock =
+    playerBarStyle === "glass-pill" || playerBarStyle === "liquid-dock";
   const animatedCoverGlow = enabledExtensions.includes("animated-cover-glow");
   const miniEqExt =
     enabledExtensions.includes("mini-eq-visualizer") ||
@@ -358,10 +362,16 @@ export function LiveSpotifyPreview({
       </div>
 
       {/* Main 3-column body */}
-      <div className="grid min-h-[228px] grid-cols-[120px_1fr_118px]">
+      <div
+        className={`grid min-h-[228px] ${
+          iconOnlySidebar
+            ? "grid-cols-[44px_1fr_118px]"
+            : "grid-cols-[120px_1fr_118px]"
+        }`}
+      >
         {/* Left Sidebar */}
         <div
-          className={`flex flex-col border-r p-2.5 ${compactSidebar ? "gap-1" : "gap-2"}`}
+          className={`flex flex-col border-r p-2 ${compactSidebar || iconOnlySidebar ? "gap-1" : "gap-2"} ${iconOnlySidebar ? "items-center" : ""}`}
           style={{
             backgroundColor: effectiveVars.sidebar,
             borderColor: effectiveVars.border,
@@ -374,38 +384,44 @@ export function LiveSpotifyPreview({
               color: effectiveVars.fg,
             }}
           >
-            <Home className="h-3.5 w-3.5" />
-            Home
+            <Home className="h-3.5 w-3.5 shrink-0" />
+            {!iconOnlySidebar && "Home"}
           </div>
           <div
             className="flex items-center gap-2 px-2 py-1 text-[11px]"
             style={{ color: effectiveVars.muted }}
           >
-            <Search className="h-3.5 w-3.5" />
-            Search
+            <Search className="h-3.5 w-3.5 shrink-0" />
+            {!iconOnlySidebar && "Search"}
           </div>
           <div
             className="mt-1 flex items-center gap-1.5 px-2 text-[10px] font-semibold tracking-wide uppercase"
             style={{ color: effectiveVars.faint }}
           >
-            <Library className="h-3 w-3" />
-            Library
+            <Library className="h-3 w-3 shrink-0" />
+            {!iconOnlySidebar && "Library"}
           </div>
-          {["Late Night", "Focus Flow", "Vinyl Cuts"].map((name) => (
-            <div
-              key={name}
-              className="truncate rounded-md px-2 py-1 text-[11px]"
-              style={{ color: effectiveVars.muted }}
-            >
-              {name}
-            </div>
-          ))}
+          {!iconOnlySidebar &&
+            ["Late Night", "Focus Flow", "Vinyl Cuts"].map((name) => (
+              <div
+                key={name}
+                className="truncate rounded-md px-2 py-1 text-[11px]"
+                style={{ color: effectiveVars.muted }}
+              >
+                {name}
+              </div>
+            ))}
         </div>
 
         {/* Center Playlist Stage (clean — zero broken banner layers) */}
         <div
           className="flex flex-col gap-3 p-3.5"
-          style={{ backgroundColor: effectiveVars.canvas }}
+          style={{
+            backgroundColor: effectiveVars.canvas,
+            backgroundImage: ambientBleed
+              ? `radial-gradient(ellipse 85% 55% at 50% 0%, ${effectiveVars.heroGlow} 0%, transparent 72%)`
+              : undefined,
+          }}
         >
           <div className="flex items-end justify-between gap-2">
             <div className="flex items-center gap-3">
@@ -573,25 +589,30 @@ export function LiveSpotifyPreview({
 
       {/* Bottom Player Bar */}
       <div
-        className={playerBarStyle === "glass-pill" ? "p-2" : ""}
+        className={isFloatingDock ? "p-2" : ""}
         style={{
-          backgroundColor:
-            playerBarStyle === "glass-pill"
-              ? effectiveVars.canvas
-              : effectiveVars.sidebar,
+          backgroundColor: isFloatingDock
+            ? effectiveVars.canvas
+            : effectiveVars.sidebar,
         }}
       >
         <div
           className={`flex items-center justify-between gap-3 px-3 py-2.5 ${
-            playerBarStyle === "glass-pill" ? "rounded-2xl border" : "border-t"
+            playerBarStyle === "liquid-dock"
+              ? "rounded-full border"
+              : playerBarStyle === "glass-pill"
+                ? "rounded-2xl border"
+                : "border-t"
           }`}
           style={{
             background:
-              playerBarStyle === "aurora-sweep"
-                ? `linear-gradient(115deg, ${effectiveVars.sidebar} 0%, color-mix(in srgb, ${effectiveVars.accent} 14%, ${effectiveVars.sidebar}) 50%, ${effectiveVars.sidebar} 100%)`
-                : playerBarStyle === "glass-pill"
-                  ? effectiveVars.surface
-                  : effectiveVars.sidebar,
+              playerBarStyle === "liquid-dock"
+                ? `linear-gradient(180deg, rgba(255,255,255,0.11) 0%, color-mix(in srgb, ${effectiveVars.surface} 88%, transparent) 100%)`
+                : playerBarStyle === "aurora-sweep"
+                  ? `linear-gradient(115deg, ${effectiveVars.sidebar} 0%, color-mix(in srgb, ${effectiveVars.accent} 14%, ${effectiveVars.sidebar}) 50%, ${effectiveVars.sidebar} 100%)`
+                  : playerBarStyle === "glass-pill"
+                    ? effectiveVars.surface
+                    : effectiveVars.sidebar,
             backgroundSize:
               playerBarStyle === "aurora-sweep" ? "220% 220%" : undefined,
             animation:
@@ -599,13 +620,17 @@ export function LiveSpotifyPreview({
                 ? "sourcetify-aurora-sweep 14s ease infinite"
                 : undefined,
             borderColor:
-              playerBarStyle === "neon-pulse" || playerBarStyle === "spectrum-eq"
-                ? `color-mix(in srgb, ${effectiveVars.accent} 30%, transparent)`
-                : effectiveVars.border,
+              playerBarStyle === "liquid-dock"
+                ? "rgba(255,255,255,0.18)"
+                : playerBarStyle === "neon-pulse" || playerBarStyle === "spectrum-eq"
+                  ? `color-mix(in srgb, ${effectiveVars.accent} 30%, transparent)`
+                  : effectiveVars.border,
             boxShadow:
-              playerBarStyle === "glass-pill"
-                ? "0 8px 24px rgba(0,0,0,0.4)"
-                : undefined,
+              playerBarStyle === "liquid-dock"
+                ? "inset 0 1px 0 rgba(255,255,255,0.18), 0 10px 28px rgba(0,0,0,0.48)"
+                : playerBarStyle === "glass-pill"
+                  ? "0 8px 24px rgba(0,0,0,0.4)"
+                  : undefined,
           }}
         >
           {/* Left: Cover + Meta */}

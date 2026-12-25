@@ -89,6 +89,8 @@ function patchFingerprint(
     auto_skip_keywords: [...cfg.auto_skip_keywords],
     spotify_cache_limit_mb: cfg.spotify_cache_limit_mb,
     spotify_hardware_acceleration: cfg.spotify_hardware_acceleration,
+    low_ram_launch_flags: cfg.low_ram_launch_flags,
+    auto_trim_ram: cfg.auto_trim_ram,
   });
 }
 
@@ -841,6 +843,9 @@ export function App() {
                       onSetCustomPath={(p) => void handleSetCustomPath(p)}
                       onApplyAntiLagPreset={() =>
                         void handleApplyAntiLagPreset()
+                      }
+                      onUpdateConfig={(patch) =>
+                        void persistConfig((cfg) => ({ ...cfg, ...patch }))
                       }
                       onApplySafeMode={() => {
                         setBusyAction("patching");

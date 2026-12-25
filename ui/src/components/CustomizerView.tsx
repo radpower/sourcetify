@@ -49,9 +49,34 @@ const SECTION_TABS: readonly {
 
 const QUICK_FX_EXTENSIONS = [
   {
+    id: "ram-saver-engine",
+    label: "Ultra-Light RAM Saver",
+    desc: "Blocks Canvas/video/Sentry bloat, lazy-decodes covers, and pauses idle animations.",
+  },
+  {
+    id: "ambient-window-bleed",
+    label: "Ambient Window Color Bleed",
+    desc: "Zero-blur radial color wash from the active cover across the Spotify stage.",
+  },
+  {
+    id: "icon-only-sidebar",
+    label: "Icon-Only Compact Rail",
+    desc: "Collapses the left library sidebar into a sleek 72px Rustify-style rail.",
+  },
+  {
+    id: "rustify-lyrics",
+    label: "Cinema Synced Lyrics",
+    desc: "Centered synced lyrics with vertical fade mask and bright active line.",
+  },
+  {
+    id: "focus-cover-mode",
+    label: "Focus Cover Stage (Alt+F)",
+    desc: "Minimalist centered HD album cover view above the playback dock.",
+  },
+  {
     id: "mini-eq-visualizer",
     label: "Reactive Spectrum EQ",
-    desc: "5-bar live spectrum synced to WASAPI audio loopback.",
+    desc: "Progressive live spectrum above the seekbar synced to WASAPI audio loopback.",
   },
   {
     id: "dynamic-cover-accent",
@@ -81,6 +106,32 @@ const BUILTIN_PRESETS: readonly {
   subtitle: string;
   patch: Partial<PatcherConfig>;
 }[] = [
+  {
+    id: "liquid-glass-rustify",
+    name: "Liquid Glass (Rustify)",
+    subtitle: "Glass Dock + Ambient Bleed + Icon Rail + Low-RAM",
+    patch: {
+      theme_id: "liquid-glass",
+      player_bar_style: "liquid-dock",
+      button_style: "pill-glow",
+      pfp_frame_style: "emerald-ring",
+      tracklist_density: "compact",
+      low_ram_launch_flags: true,
+      auto_trim_ram: true,
+      enabled_extensions: [
+        "ram-saver-engine",
+        "zero-video-mode",
+        "telemetry-blocker",
+        "ambient-window-bleed",
+        "icon-only-sidebar",
+        "rustify-lyrics",
+        "focus-cover-mode",
+        "mini-eq-visualizer",
+        "dynamic-cover-accent",
+        "clean-bloat",
+      ],
+    },
+  },
   {
     id: "studio-minimal",
     name: "AMOLED Minimal",
@@ -155,6 +206,19 @@ function renderBarMiniPreview(styleId: string) {
               style={{ height: `${Math.round(h * 100)}%`, backgroundColor: "var(--accent)" }}
             />
           ))}
+        </div>
+      );
+    case "liquid-dock":
+      return (
+        <div
+          className="flex h-5 w-full items-center justify-center rounded-full px-2"
+          style={{
+            background:
+              "linear-gradient(180deg, rgba(255,255,255,0.16), rgba(18,22,33,0.92))",
+            border: "1px solid rgba(255,255,255,0.22)",
+          }}
+        >
+          <span className="h-1 w-2/3 rounded-full" style={{ backgroundColor: "var(--accent)" }} />
         </div>
       );
     case "aurora-sweep":

@@ -1,4 +1,5 @@
 export type ThemeId =
+  | "liquid-glass"
   | "noir-emerald"
   | "amoled-pitch"
   | "midnight-violet"
@@ -44,6 +45,31 @@ export interface ThemePreset {
 }
 
 export const THEME_PRESETS: readonly ThemePreset[] = [
+  {
+    id: "liquid-glass",
+    name: "Liquid Glass",
+    tagline: "Rustify Frosted",
+    category: "studio",
+    description:
+      "Frosted obsidian glass surfaces with specular borders, icy mint accents, and floating dock aesthetic.",
+    isLight: false,
+    swatches: ["#090b10", "#121621", "#8cebd0"],
+    previewVars: {
+      canvas: "#090b10",
+      sidebar: "#0c0f16",
+      surface: "#121621",
+      elevated: "#1a2030",
+      hover: "#242c40",
+      border: "rgba(255, 255, 255, 0.13)",
+      fg: "#f5f7fb",
+      muted: "#9aa4b8",
+      faint: "#6a7488",
+      accent: "#8cebd0",
+      accentHover: "#aef2df",
+      onAccent: "#051410",
+      heroGlow: "rgba(140, 235, 208, 0.2)",
+    },
+  },
   {
     id: "noir-emerald",
     name: "Noir Emerald",

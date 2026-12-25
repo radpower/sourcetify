@@ -40,7 +40,14 @@ pub struct ElementStyleMeta {
     pub badge: &'static str,
 }
 
-pub const ALL_THEMES: [ThemeMeta; 14] = [
+pub const ALL_THEMES: [ThemeMeta; 15] = [
+    ThemeMeta {
+        id: "liquid-glass",
+        name: "Liquid Glass",
+        description: "Rustify-inspired frosted obsidian glass with specular borders and icy mint accents",
+        is_light: false,
+        swatches: ["#090b10", "#121621", "#8cebd0"],
+    },
     ThemeMeta {
         id: "noir-emerald",
         name: "Noir Emerald",
@@ -141,7 +148,7 @@ pub const ALL_THEMES: [ThemeMeta; 14] = [
     },
 ];
 
-pub const ALL_EXTENSIONS: [ExtensionMeta; 23] = [
+pub const ALL_EXTENSIONS: [ExtensionMeta; 28] = [
     ExtensionMeta {
         id: "anti-lag-canvas",
         name: "Anti-Lag Canvas Engine",
@@ -303,6 +310,41 @@ pub const ALL_EXTENSIONS: [ExtensionMeta; 23] = [
         description: "Click the now-playing album cover to inspect high-resolution artwork in a clean modal lightbox.",
         impact_badge: "Zero Overhead",
     },
+    ExtensionMeta {
+        id: "ram-saver-engine",
+        name: "Ultra-Light RAM Saver",
+        category: "Anti-Lag",
+        description: "Blocks Canvas/video/Sentry bloat, enables lazy cover decoding, virtualizes tracklist paint, and pauses animations when unfocused.",
+        impact_badge: "Max RAM Drop",
+    },
+    ExtensionMeta {
+        id: "ambient-window-bleed",
+        name: "Ambient Window Color Bleed",
+        category: "Visual 120Hz",
+        description: "Casts a soft zero-blur radial color bleed from the active album cover across the main Spotify stage.",
+        impact_badge: "Zero Blur Cost",
+    },
+    ExtensionMeta {
+        id: "icon-only-sidebar",
+        name: "Icon-Only Compact Rail",
+        category: "Clean UI",
+        description: "Collapses the left library sidebar into a Rustify-style sleek 72px icon rail to reclaim stage width and reduce repaints.",
+        impact_badge: "Low Overhead",
+    },
+    ExtensionMeta {
+        id: "rustify-lyrics",
+        name: "Cinema Synced Lyrics",
+        category: "Player & FX",
+        description: "Centers synced lyrics with top/bottom gradient fade masks, dimmed inactive lines, and bright active emphasis.",
+        impact_badge: "Low Overhead",
+    },
+    ExtensionMeta {
+        id: "focus-cover-mode",
+        name: "Focus Cover Stage (Alt+F)",
+        category: "Player & FX",
+        description: "Press Alt+F (or Ctrl+K) to toggle a minimalist centered HD album cover glass view above the playback dock.",
+        impact_badge: "Low Overhead",
+    },
 ];
 
 pub const ALL_DEBLOAT_FLAGS: [ElementStyleMeta; 6] = [
@@ -362,7 +404,7 @@ pub const ALL_MOTION_PROFILES: [MotionProfileMeta; 3] = [
     },
 ];
 
-pub const ALL_PLAYER_BAR_STYLES: [ElementStyleMeta; 8] = [
+pub const ALL_PLAYER_BAR_STYLES: [ElementStyleMeta; 9] = [
     ElementStyleMeta {
         id: "stock",
         name: "Stock Clean",
@@ -410,6 +452,12 @@ pub const ALL_PLAYER_BAR_STYLES: [ElementStyleMeta; 8] = [
         name: "Kyber Crimson",
         description: "Restrained crimson plasma seekbar blade scoped strictly to played progress",
         badge: "Blade",
+    },
+    ElementStyleMeta {
+        id: "liquid-dock",
+        name: "Liquid Glass Dock",
+        description: "Floating translucent glass capsule dock with specular top rim and zero heavy blur",
+        badge: "Liquid",
     },
 ];
 
@@ -698,6 +746,19 @@ fn theme_vars(theme_id: &str, custom_theme: Option<&CustomThemePalette>) -> Them
     }
 
     match theme_id {
+        "liquid-glass" => theme_vars_static(
+            "#090b10",
+            "#0c0f16",
+            "#121621",
+            "#1a2030",
+            "#f5f7fb",
+            "#9aa4b8",
+            "#8cebd0",
+            "#aef2df",
+            "#051410",
+            "rgba(255, 255, 255, 0.13)",
+            "dark",
+        ),
         "amoled-pitch" => theme_vars_static(
             "#000000",
             "#000000",
@@ -1273,6 +1334,21 @@ footer[data-testid="now-playing-bar"] > div:first-child,
   background: #18181b !important;
   border: 2px solid #ef4444 !important;
   border-radius: 3px !important;
+}
+"#,
+            );
+        }
+        "liquid-dock" => {
+            css.push_str(
+                r#"
+/* Play Bar: liquid-dock (Liquid Glass Dock — zero heavy blur) */
+[data-testid="now-playing-bar"],
+.sourcetify-npb {
+  margin: 0 14px 12px 14px !important;
+  border-radius: 22px !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.085) 0%, color-mix(in srgb, var(--spice-card, #121621) 90%, transparent) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 14px 36px rgba(0, 0, 0, 0.55) !important;
 }
 "#,
             );
@@ -1988,6 +2064,128 @@ button[aria-label*="Mudar para vídeo"] {
         );
     }
 
+    if has("ram-saver-engine") {
+        css.push_str(
+            r#"
+/* Extension: ram-saver-engine */
+[data-testid="tracklist-row"] {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+html.sourcetify-window-unfocused *,
+html.sourcetify-window-unfocused *::before,
+html.sourcetify-window-unfocused *::after {
+  animation-play-state: paused !important;
+}
+"#,
+        );
+    }
+
+    if has("ambient-window-bleed") {
+        css.push_str(
+            r#"
+/* Extension: ambient-window-bleed (Zero-blur radial cover bleed) */
+.Root__main-view,
+[data-testid="main-view-container"] {
+  background-image: radial-gradient(ellipse 85% 50% at 50% 0%, rgba(var(--sourcetify-ambient-rgb, 140, 235, 208), 0.20) 0%, transparent 72%) !important;
+}
+"#,
+        );
+    }
+
+    if has("icon-only-sidebar") {
+        css.push_str(
+            r#"
+/* Extension: icon-only-sidebar (Rustify-style 72px rail) */
+:root {
+  --left-sidebar-width: 72px !important;
+}
+.Root__nav-bar {
+  width: 72px !important;
+  min-width: 72px !important;
+  max-width: 72px !important;
+}
+"#,
+        );
+    }
+
+    if has("rustify-lyrics") {
+        css.push_str(
+            r#"
+/* Extension: rustify-lyrics (Cinema synced lyrics fade mask) */
+[data-testid="lyrics-page"],
+.main-lyricsCinema-container {
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
+}
+[data-testid="fullscreen-lyric"] {
+  text-align: center !important;
+  opacity: 0.34;
+  transition: opacity 200ms ease, transform 200ms ease;
+}
+[data-testid="fullscreen-lyric"][data-testid="fullscreen-lyric"].active,
+[data-testid="fullscreen-lyric"][aria-current="true"],
+[data-testid="fullscreen-lyric"].main-lyricsCinema-activeLine {
+  color: #ffffff !important;
+  opacity: 1 !important;
+  transform: scale(1.03);
+}
+"#,
+        );
+    }
+
+    if has("focus-cover-mode") {
+        css.push_str(
+            r#"
+/* Extension: focus-cover-mode (Alt+F centered HD cover stage) */
+.sourcetify-focus-overlay {
+  position: fixed;
+  inset: 0 0 98px 0;
+  z-index: 99990;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 32px;
+  background: radial-gradient(circle at 50% 42%, rgba(var(--sourcetify-ambient-rgb, 140, 235, 208), 0.28) 0%, rgba(7, 9, 14, 0.94) 68%);
+}
+.sourcetify-focus-overlay img {
+  width: min(320px, 56vw);
+  height: min(320px, 56vw);
+  object-fit: cover;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.72);
+}
+.sourcetify-focus-title {
+  font-size: 24px;
+  font-weight: 700;
+  color: #f8fafc;
+  text-align: center;
+}
+.sourcetify-focus-artist {
+  font-size: 14px;
+  color: rgba(248, 250, 252, 0.68);
+  text-align: center;
+}
+.sourcetify-focus-close {
+  position: absolute;
+  top: 20px;
+  right: 24px;
+  padding: 7px 14px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(15, 18, 26, 0.85);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+"#,
+        );
+    }
+
     // 7. Modular UI Debloat Flags (strictly targeted — never touches entity-header)
     for flag in &config.debloat_flags {
         match flag.as_str() {
@@ -2224,6 +2422,9 @@ pub fn generate_extensions_js_with_plugins(
     let cinema_viz = has("cinema-visualizer");
     let cmdk = has("command-palette");
     let cover_zoom = has("cover-art-zoom");
+    let ram_saver = has("ram-saver-engine");
+    let ambient_bleed = has("ambient-window-bleed");
+    let focus_cover = has("focus-cover-mode");
     let eq_bridge = config.audio_eq_bridge;
     let reduced_motion = config.reduced_motion || config.motion_profile == "instant";
     let auto_skip_json =
@@ -2673,6 +2874,17 @@ pub fn generate_extensions_js_with_plugins(
           canvas.remove();
         }}
       }}
+      if (document.hidden) {{
+        eqRafStarted = false;
+        const onVis = () => {{
+          if (!document.hidden) {{
+            document.removeEventListener("visibilitychange", onVis);
+            startEqLoop();
+          }}
+        }};
+        document.addEventListener("visibilitychange", onVis);
+        return;
+      }}
       window.requestAnimationFrame(tick);
     }};
     window.requestAnimationFrame(tick);
@@ -2748,7 +2960,13 @@ button[data-testid="control-button-playpause"] {{
         const accent = rgbToHex(r, g, b);
         const hover = rgbToHex(r + (255 - r) * 0.18, g + (255 - g) * 0.18, b + (255 - b) * 0.18);
         const onAccent = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 110 / 255 ? "#050505" : "#ffffff";
-        applyDynamicAccentStyle(accent, hover, onAccent);
+        document.documentElement.style.setProperty(
+          "--sourcetify-ambient-rgb",
+          `${{Math.round(r)}}, ${{Math.round(g)}}, ${{Math.round(b)}}`
+        );
+        if ({dynamic_accent}) {{
+          applyDynamicAccentStyle(accent, hover, onAccent);
+        }}
       }}
     }} catch (_) {{
       // Keep current accent safely if remote host denies CORS.
@@ -2756,7 +2974,7 @@ button[data-testid="control-button-playpause"] {{
   }};
 
   const applyCoverEffects = () => {{
-    if (!{dynamic_accent} && !{ambient_np}) return;
+    if (!{dynamic_accent} && !{ambient_np} && !{ambient_bleed}) return;
     const img = getCurrentCoverImg();
     const src = img?.currentSrc || img?.src || "";
     if (!src || src === lastCoverSrc) return;
@@ -2767,7 +2985,7 @@ button[data-testid="control-button-playpause"] {{
       document.documentElement.style.setProperty("--sourcetify-cover-url", `url("${{safe}}")`);
     }}
 
-    if ({dynamic_accent} && /^https?:\/\//.test(src)) {{
+    if (({dynamic_accent} || {ambient_bleed}) && /^https?:\/\//.test(src)) {{
       // Load a clean CORS-enabled probe image so canvas getImageData never taints.
       const probe = new Image();
       probe.crossOrigin = "anonymous";
@@ -3066,26 +3284,41 @@ button[data-testid="control-button-playpause"] {{
   window.__sourcetifyApi = sdk;
   window.Sourcetify = sdk;
 
-  // Telemetry & Analytics Blocker (never touches playback/auth endpoints)
-  if ({telemetry_block} && !window.__sourcetifyTelemetryBlocked) {{
+  // Telemetry & Analytics Blocker + Ultra-Light RAM Network Guard (never touches playback/auth)
+  if (({telemetry_block} || {ram_saver}) && !window.__sourcetifyTelemetryBlocked) {{
     window.__sourcetifyTelemetryBlocked = true;
-    const TELEMETRY_HOSTS = [
-      "event-sender",
-      "gabo-receiver-service",
-      "log2.spotify.com",
-      "pixel.spotify.com",
-      "pixel-static.spotify.com",
-      "adeventtracker.spotify.com"
-    ];
-    const isTelemetry = (u) => {{
+    const BLOCK_HOSTS = [];
+    if ({telemetry_block}) {{
+      BLOCK_HOSTS.push(
+        "event-sender",
+        "gabo-receiver-service",
+        "log2.spotify.com",
+        "pixel.spotify.com",
+        "pixel-static.spotify.com",
+        "adeventtracker.spotify.com"
+      );
+    }}
+    if ({ram_saver}) {{
+      BLOCK_HOSTS.push(
+        "canvaz.scdn.co",
+        "/canvaz-cache/",
+        "video-fa.scdn.co",
+        "sentry.io",
+        "browser-intake-datadoghq"
+      );
+    }}
+    const isBlockedNet = (u) => {{
       const s = String(u || "");
-      return TELEMETRY_HOSTS.some((h) => s.includes(h));
+      if (!s || s.includes("audio4-fa") || s.includes("audio-ak") || s.includes("accounts.spotify.com")) {{
+        return false;
+      }}
+      return BLOCK_HOSTS.some((h) => s.includes(h));
     }};
     const _fetch = window.fetch;
     if (typeof _fetch === "function") {{
       window.fetch = function (input, init) {{
-        const url = typeof input === "string" ? input : input?.url;
-        if (isTelemetry(url)) {{
+        const url = typeof input === "string" ? input : input?.url || input?.href;
+        if (isBlockedNet(url)) {{
           return Promise.resolve(new Response("", {{ status: 204 }}));
         }}
         return _fetch.apply(this, arguments);
@@ -3093,7 +3326,7 @@ button[data-testid="control-button-playpause"] {{
     }}
     const _open = XMLHttpRequest.prototype.open;
     XMLHttpRequest.prototype.open = function (method, url) {{
-      this._sfTelBlocked = isTelemetry(url);
+      this._sfTelBlocked = isBlockedNet(url);
       if (this._sfTelBlocked) return;
       return _open.apply(this, arguments);
     }};
@@ -3104,8 +3337,14 @@ button[data-testid="control-button-playpause"] {{
     }};
     if (navigator.sendBeacon) {{
       const _beacon = navigator.sendBeacon.bind(navigator);
-      navigator.sendBeacon = (url, data) => (isTelemetry(url) ? true : _beacon(url, data));
+      navigator.sendBeacon = (url, data) => (isBlockedNet(url) ? true : _beacon(url, data));
     }}
+  }}
+
+  if ({ram_saver} && !window.__sourcetifyFocusGuardBound) {{
+    window.__sourcetifyFocusGuardBound = true;
+    window.addEventListener("blur", () => document.documentElement.classList.add("sourcetify-window-unfocused"));
+    window.addEventListener("focus", () => document.documentElement.classList.remove("sourcetify-window-unfocused"));
   }}
 
   // Track Change Reporter (Local Listening Stats + Floating Mini-Player) & Auto-Skip
@@ -3145,16 +3384,73 @@ button[data-testid="control-button-playpause"] {{
     }}
   }};
 
-  // Zero-Video / Canvas Blocker
+  // Zero-Video / Canvas Blocker + RAM Saver Lazy Media
   const pauseAndHideVideos = () => {{
-    if (!{zero_video}) return;
+    if (!{zero_video} && !{ram_saver}) return;
     document.querySelectorAll("video").forEach((v) => {{
       try {{
         v.muted = true;
         v.pause();
+        if ({ram_saver}) {{
+          v.removeAttribute("src");
+          if (typeof v.load === "function") v.load();
+        }}
         v.style.setProperty("display", "none", "important");
       }} catch (_) {{}}
     }});
+    if ({ram_saver}) {{
+      document.querySelectorAll('[data-testid="tracklist-row"] img, [data-testid="card-image"]').forEach((img) => {{
+        if (!img.hasAttribute("loading")) img.setAttribute("loading", "lazy");
+        if (!img.hasAttribute("decoding")) img.setAttribute("decoding", "async");
+      }});
+    }}
+  }};
+
+  // Focus Cover Stage (Alt+F)
+  let focusOverlay = null;
+  const syncFocusOverlay = () => {{
+    if (!focusOverlay) return;
+    const cur = getCurrentTrack();
+    const img = getCurrentCoverImg();
+    const rawSrc = img?.currentSrc || img?.src || "";
+    const hdSrc = rawSrc.replace("ab67616d00004851", "ab67616d0000b273").replace("ab67616d00001e02", "ab67616d0000b273");
+    const imgEl = focusOverlay.querySelector("img");
+    const titleEl = focusOverlay.querySelector(".sourcetify-focus-title");
+    const artistEl = focusOverlay.querySelector(".sourcetify-focus-artist");
+    if (imgEl && hdSrc) imgEl.src = hdSrc;
+    if (titleEl) titleEl.textContent = cur?.title || "Nothing playing";
+    if (artistEl) artistEl.textContent = cur?.artist || "";
+  }};
+  const toggleFocusCover = () => {{
+    if (!{focus_cover}) return;
+    if (focusOverlay) {{
+      focusOverlay.remove();
+      focusOverlay = null;
+      return;
+    }}
+    const overlay = document.createElement("div");
+    overlay.className = "sourcetify-focus-overlay";
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "sourcetify-focus-close";
+    closeBtn.textContent = "Close (Esc)";
+    closeBtn.addEventListener("click", () => toggleFocusCover());
+    const art = document.createElement("img");
+    art.alt = "Album cover";
+    const title = document.createElement("div");
+    title.className = "sourcetify-focus-title";
+    const artist = document.createElement("div");
+    artist.className = "sourcetify-focus-artist";
+    overlay.appendChild(closeBtn);
+    overlay.appendChild(art);
+    overlay.appendChild(title);
+    overlay.appendChild(artist);
+    overlay.addEventListener("click", (e) => {{
+      if (e.target === overlay) toggleFocusCover();
+    }});
+    document.body.appendChild(overlay);
+    focusOverlay = overlay;
+    syncFocusOverlay();
   }};
 
   // HD Cover Art Lightbox
@@ -3234,6 +3530,7 @@ button[data-testid="control-button-playpause"] {{
       {{ label: "Go to Liked Songs", kbd: "Nav", run: () => navTo("/collection/tracks") }},
       {{ label: "Toggle Lyrics View", kbd: "View", run: () => document.querySelector('button[data-testid="lyrics-button"]')?.click() }},
       {{ label: "Toggle Cinema Mode", kbd: "F11", run: () => document.documentElement.classList.toggle("sourcetify-cinema-mode") }},
+      {{ label: "Toggle Focus Cover Stage (Alt+F)", kbd: "Alt+F", run: () => toggleFocusCover() }},
       {{ label: "Copy Current Track", kbd: "Ctrl+Shift+C", run: () => {{
         const c = getCurrentTrack();
         if (c) navigator.clipboard?.writeText(c.artist ? `${{c.title}} - ${{c.artist}}` : c.title).then(() => showToast("Track copied")).catch(() => {{}});
@@ -3326,6 +3623,7 @@ button[data-testid="control-button-playpause"] {{
     pauseAndHideVideos();
     bindCoverZoom();
     applyCoverEffects();
+    syncFocusOverlay();
     syncVolumePill();
     mountSleepTimer();
     syncLyricsCopyBtn();
@@ -3447,6 +3745,16 @@ button[data-testid="control-button-playpause"] {{
       document.documentElement.classList.toggle("sourcetify-cinema-mode");
     }}
 
+    if ({focus_cover} && ev.altKey && ev.key.toLowerCase() === "f") {{
+      ev.preventDefault();
+      toggleFocusCover();
+    }}
+
+    if (focusOverlay && ev.key === "Escape") {{
+      ev.preventDefault();
+      toggleFocusCover();
+    }}
+
     if ({cmdk} && (ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") {{
       ev.preventDefault();
       openCmdk();
@@ -3485,6 +3793,9 @@ button[data-testid="control-button-playpause"] {{
         cinema_viz = cinema_viz,
         cmdk = cmdk,
         cover_zoom = cover_zoom,
+        ram_saver = ram_saver,
+        ambient_bleed = ambient_bleed,
+        focus_cover = focus_cover,
         auto_skip_json = auto_skip_json,
     )
 }
@@ -3495,7 +3806,7 @@ mod tests {
 
     #[test]
     fn generates_encore_theme_css_for_all_14_themes_and_custom_theme() {
-        assert_eq!(ALL_THEMES.len(), 14);
+        assert_eq!(ALL_THEMES.len(), 15);
         for theme in ALL_THEMES {
             let css = generate_theme_css(theme.id, ".custom-marker { opacity: 0.99; }");
             assert!(css.contains(theme.id));
@@ -3532,9 +3843,9 @@ mod tests {
 
     #[test]
     fn generates_curated_customization_css_for_all_presets() {
-        assert_eq!(ALL_EXTENSIONS.len(), 23);
+        assert_eq!(ALL_EXTENSIONS.len(), 28);
         assert_eq!(ALL_DEBLOAT_FLAGS.len(), 6);
-        assert_eq!(ALL_PLAYER_BAR_STYLES.len(), 8);
+        assert_eq!(ALL_PLAYER_BAR_STYLES.len(), 9);
         assert_eq!(ALL_BUTTON_STYLES.len(), 5);
         assert_eq!(ALL_PFP_FRAMES.len(), 6);
         assert_eq!(ALL_FONT_FAMILIES.len(), 6);
@@ -3598,7 +3909,16 @@ mod tests {
         assert!(!js.contains("widget.appendChild(eq)"));
         assert!(js.contains("sourcetify-cinema-viz"));
         assert!(js.contains("sourcetify-cover-lightbox"));
+        assert!(js.contains("sourcetify-focus-overlay"));
+        assert!(js.contains("sourcetify-window-unfocused"));
+        assert!(js.contains("canvaz.scdn.co"));
         assert!(js.contains("event-sender"));
+        let liquid_cfg = PatcherConfig {
+            theme_id: "liquid-glass".into(),
+            player_bar_style: "liquid-dock".into(),
+            ..PatcherConfig::default()
+        };
+        assert!(generate_customization_css(&liquid_cfg).contains("liquid-dock"));
         assert!(!js.contains("sourcetify-profile-banner"));
         assert!(!js.contains("button[data-testid=\"play-button\"] > span"));
 

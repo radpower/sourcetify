@@ -432,3 +432,33 @@
   --bad: #ff2a3c;
   --bad-soft: rgba(255, 42, 60, 0.16);
 }
+
+[data-theme="liquid-glass"] {
+  color-scheme: dark;
+  --canvas: #090b10;
+  --panel: #0c0f16;
+  --surface: #121621;
+  --raised: #1a2030;
+  --hover: #242c40;
+  --scrim: rgba(6, 8, 12, 0.78);
+
+  --line: rgba(255, 255, 255, 0.1);
+  --line-strong: rgba(255, 255, 255, 0.18);
+
+  --fg: #f5f7fb;
+  --muted: #9aa4b8;
+  --faint: #6a7488;
+
+  --accent: #8cebd0;
+  --accent-hover: #aef2df;
+  --accent-pressed: #6ad7b8;
+  --accent-soft: rgba(140, 235, 208, 0.14);
+  --on-accent: #051410;
+
+  --good: #8cebd0;
+  --good-soft: rgba(140, 235, 208, 0.14);
+  --warn: #f6c96c;
+  --warn-soft: rgba(246, 201, 108, 0.12);
+  --bad: #f27482;
+  --bad-soft: rgba(242, 116, 130, 0.12);
+}

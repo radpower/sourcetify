@@ -87,6 +87,7 @@ const CATEGORIES = [
 type CategoryFilter = (typeof CATEGORIES)[number];
 
 const ANTI_LAG_PACK_IDS = [
+  "ram-saver-engine",
   "anti-lag-canvas",
   "gpu-120hz-motion",
   "clean-bloat",
@@ -151,6 +152,16 @@ function extensionIcon(id: string) {
       return CommandIconFallback();
     case "cover-art-zoom":
       return ImageIcon;
+    case "ram-saver-engine":
+      return Cpu;
+    case "ambient-window-bleed":
+      return Sparkles;
+    case "icon-only-sidebar":
+      return PanelLeftClose;
+    case "rustify-lyrics":
+      return Mic2;
+    case "focus-cover-mode":
+      return Disc3;
     default:
       return Zap;
   }

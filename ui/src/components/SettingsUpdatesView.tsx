@@ -802,6 +802,28 @@ export function SettingsUpdatesView({
             }
           />
 
+          <SwitchRow
+            label="Low-RAM Spotify Launch Flags"
+            description="Passes Chromium memory flags (--renderer-process-limit=2, JS heap cap, disabled breakpad/background net) when launching Spotify."
+            checked={config.low_ram_launch_flags}
+            reducedMotion={reducedMotion}
+            onToggle={() =>
+              onUpdateConfig({
+                low_ram_launch_flags: !config.low_ram_launch_flags,
+              })
+            }
+          />
+
+          <SwitchRow
+            label="Auto RAM Trimmer (Every 5 min)"
+            description="Periodically trims idle Spotify working-set pages via Win32 while Sourcetify runs in the tray."
+            checked={config.auto_trim_ram}
+            reducedMotion={reducedMotion}
+            onToggle={() =>
+              onUpdateConfig({ auto_trim_ram: !config.auto_trim_ram })
+            }
+          />
+
           <div
             className="grid gap-2.5 rounded-xl p-3.5 sm:grid-cols-2"
             style={{ backgroundColor: "var(--raised)", border: "1px solid var(--line)" }}
@@ -819,6 +841,7 @@ export function SettingsUpdatesView({
                 style={{ backgroundColor: "var(--panel)", border: "1px solid var(--line-strong)" }}
               >
                 <option value="">Default (Spotify managed)</option>
+                <option value="256">256 MB (Ultra-Light)</option>
                 <option value="512">512 MB</option>
                 <option value="1024">1 GB</option>
                 <option value="2048">2 GB</option>

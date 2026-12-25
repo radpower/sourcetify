@@ -121,6 +121,10 @@ pub struct PatcherConfig {
     pub start_with_windows: bool,
     #[serde(default)]
     pub global_hotkeys: bool,
+    #[serde(default)]
+    pub low_ram_launch_flags: bool,
+    #[serde(default)]
+    pub auto_trim_ram: bool,
 }
 
 impl Default for PatcherConfig {
@@ -151,6 +155,8 @@ impl Default for PatcherConfig {
             spotify_hardware_acceleration: None,
             start_with_windows: false,
             global_hotkeys: false,
+            low_ram_launch_flags: false,
+            auto_trim_ram: false,
         }
     }
 }

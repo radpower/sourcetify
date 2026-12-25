@@ -31,6 +31,7 @@ fn restore_main_window(app: &AppHandle) {
 pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let open_item = MenuItem::with_id(app, "open", "Open Sourcetify", true, None::<&str>)?;
     let mini_item = MenuItem::with_id(app, "mini", "Toggle Mini-Player", true, None::<&str>)?;
+    let trim_item = MenuItem::with_id(app, "trim", "Trim Spotify RAM", true, None::<&str>)?;
     let repatch_item =
         MenuItem::with_id(app, "repatch", "Repatch Spotify Now", true, None::<&str>)?;
     let launch_item = MenuItem::with_id(app, "launch", "Launch Spotify", true, None::<&str>)?;
@@ -42,6 +43,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         &[
             &open_item,
             &mini_item,
+            &trim_item,
             &repatch_item,
             &launch_item,
             &sep,
@@ -67,6 +69,18 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             "open" => restore_main_window(app),
             "mini" => {
                 let _ = crate::mini_player::toggle_mini_player(app);
+            }
+            "trim" => {
+                std::thread::spawn(|| {
+                    let report = crate::ram_trim::trim_spotify_working_set();
+                    info!(
+                        trimmed = report.trimmed_processes,
+                        before_mb = report.ram_before_mb,
+                        after_mb = report.ram_after_mb,
+                        freed_mb = report.freed_mb,
+                        "Trimmed Spotify RAM from tray"
+                    );
+                });
             }
             "repatch" => {
                 let handle = app.clone();
@@ -104,19 +118,32 @@ pub fn start_auto_repatch_watcher(app: AppHandle) {
     let runtime = app.state::<AppRuntimeState>().inner().clone();
     tauri::async_runtime::spawn(async move {
         let mut ticker = tokio::time::interval(Duration::from_secs(60));
+        let mut tick_count: u32 = 0;
         // Skip immediate tick so boot stays instant; UI handles initial load.
         ticker.tick().await;
         loop {
             ticker.tick().await;
+            tick_count = tick_count.wrapping_add(1);
             if runtime.quitting.load(Ordering::Relaxed) {
                 break;
             }
             let rt_clone = runtime.clone();
             let app_clone = app.clone();
+            let should_trim_tick = tick_count % 5 == 0;
             let _ = tokio::task::spawn_blocking(move || {
                 let Ok(cfg) = load_default_config() else {
                     return;
                 };
+                if should_trim_tick && cfg.auto_trim_ram {
+                    let report = crate::ram_trim::trim_spotify_working_set();
+                    if report.freed_mb > 0 {
+                        info!(
+                            trimmed = report.trimmed_processes,
+                            freed_mb = report.freed_mb,
+                            "Auto-trimmed Spotify RAM"
+                        );
+                    }
+                }
                 if !cfg.auto_repatch {
                     return;
                 }

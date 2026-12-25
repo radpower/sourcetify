@@ -4,6 +4,7 @@ pub mod audio_eq;
 pub mod commands;
 pub mod hotkeys;
 pub mod mini_player;
+pub mod ram_trim;
 pub mod startup;
 pub mod tray;
 
@@ -98,6 +99,7 @@ pub fn run() {
             commands::get_spotify_health,
             commands::clear_spotify_cache,
             commands::restart_spotify_clean,
+            commands::trim_spotify_ram,
             commands::apply_patch_safe_mode,
             commands::export_backup_bundle,
             commands::import_backup_bundle,

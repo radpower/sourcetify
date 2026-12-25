@@ -29,7 +29,9 @@ import {
   getSpotifyHealth,
   restartSpotifyClean,
   toggleMiniPlayer,
+  trimSpotifyRam,
   type ListeningStats,
+  type PatcherConfig,
   type SpotifyHealth,
   type StudioTab,
   type SystemState,
@@ -52,6 +54,7 @@ export interface DashboardViewProps {
   onLaunchSpotify: () => void;
   onSetCustomPath: (path: string | null) => void;
   onApplyAntiLagPreset: () => void;
+  onUpdateConfig?: (patch: Partial<PatcherConfig>) => void;
   onApplySafeMode?: () => void;
   onOpenUrl: (url: string) => void;
   onNavigate: (tab: StudioTab) => void;
@@ -84,6 +87,7 @@ export function DashboardView({
   onLaunchSpotify,
   onSetCustomPath,
   onApplyAntiLagPreset,
+  onUpdateConfig,
   onApplySafeMode,
   onOpenUrl,
   onNavigate,
@@ -99,6 +103,7 @@ export function DashboardView({
   const [health, setHealth] = useState<SpotifyHealth | null>(null);
   const [stats, setStats] = useState<ListeningStats | null>(null);
   const [clearingCache, setClearingCache] = useState(false);
+  const [trimmingRam, setTrimmingRam] = useState(false);
 
   const refreshHealthAndStats = () => {
     void getSpotifyHealth()
@@ -852,6 +857,80 @@ export function DashboardView({
               <Trash2 className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
               {clearingCache ? "Clearing…" : "Clear Cache"}
             </button>
+
+            <button
+              type="button"
+              disabled={trimmingRam}
+              onClick={() => {
+                setTrimmingRam(true);
+                void trimSpotifyRam()
+                  .then((rep) => {
+                    if (rep.trimmed_processes === 0) {
+                      onNotify?.("info", "Spotify not running", "Launch Spotify first to trim idle RAM.");
+                    } else {
+                      onNotify?.(
+                        "success",
+                        "RAM trimmed",
+                        `${rep.ram_before_mb} MB → ${rep.ram_after_mb} MB (freed ${rep.freed_mb} MB across ${rep.trimmed_processes} proc).`,
+                      );
+                    }
+                    refreshHealthAndStats();
+                  })
+                  .catch((e) => onNotify?.("error", "Trim RAM failed", String(e)))
+                  .finally(() => setTrimmingRam(false));
+              }}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold disabled:opacity-50"
+              style={{ backgroundColor: "var(--raised)", color: "var(--accent)", border: "1px solid var(--line-strong)" }}
+            >
+              <Cpu className="h-3.5 w-3.5" />
+              {trimmingRam ? "Trimming…" : "Trim RAM"}
+            </button>
+
+            {onUpdateConfig && (
+              <button
+                type="button"
+                onClick={() => {
+                  const nextExts = Array.from(
+                    new Set([
+                      ...config.enabled_extensions,
+                      "ram-saver-engine",
+                      "zero-video-mode",
+                      "telemetry-blocker",
+                      "anti-lag-canvas",
+                      "oled-pure-black-cards",
+                      "clean-bloat",
+                      "hide-podcasts-audiobooks",
+                    ]),
+                  );
+                  const nextDebloat = Array.from(
+                    new Set([
+                      ...config.debloat_flags,
+                      "hide-switch-to-video",
+                      "hide-merch-concerts",
+                      "hide-whats-new",
+                      "hide-install-app",
+                    ]),
+                  );
+                  onUpdateConfig({
+                    low_ram_launch_flags: true,
+                    auto_trim_ram: true,
+                    spotify_cache_limit_mb: 256,
+                    enabled_extensions: nextExts,
+                    debloat_flags: nextDebloat,
+                  });
+                  onNotify?.(
+                    "success",
+                    "Ultra-Light RAM Profile enabled",
+                    "Click Re-Apply Patch and Restart Clean to activate all low-RAM optimizations.",
+                  );
+                }}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold"
+                style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)", border: "1px solid var(--line-strong)" }}
+              >
+                <Zap className="h-3.5 w-3.5" />
+                Ultra-Light RAM Profile
+              </button>
+            )}
 
             <button
               type="button"

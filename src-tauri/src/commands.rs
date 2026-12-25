@@ -184,6 +184,19 @@ fn stop_spotify_if_running() -> bool {
 fn spawn_spotify_detached(det: &SpotifyDetection) -> Result<(), String> {
     if let Some(exe) = det.spotify_exe_path.as_ref().filter(|p| p.is_file()) {
         let mut cmd = Command::new(exe);
+        let low_ram = load_default_config()
+            .map(|c| c.low_ram_launch_flags)
+            .unwrap_or(false);
+        if low_ram {
+            cmd.args([
+                "--renderer-process-limit=2",
+                "--js-flags=--max-old-space-size=256",
+                "--disable-background-networking",
+                "--disable-breakpad",
+                "--disk-cache-size=104857600",
+                "--media-cache-size=67108864",
+            ]);
+        }
         cmd.stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
@@ -901,6 +914,14 @@ pub async fn restart_spotify_clean() -> Result<(), String> {
     .map_err(|e| format!("failed to restart Spotify: {e}"))?
 }
 
+/// Trims idle working-set RAM across running Spotify Desktop processes via Win32.
+#[tauri::command]
+pub async fn trim_spotify_ram() -> Result<crate::ram_trim::RamTrimReport, String> {
+    tokio::task::spawn_blocking(crate::ram_trim::trim_spotify_working_set)
+        .await
+        .map_err(|e| format!("failed to trim Spotify RAM: {e}"))
+}
+
 /// Applies the active Sourcetify patch temporarily WITHOUT community JS/CSS plugins (Safe Mode).
 #[tauri::command]
 pub async fn apply_patch_safe_mode(
@@ -1137,10 +1158,10 @@ mod tests {
     #[test]
     fn catalog_snapshot_exposes_all_v040_catalogs() {
         let cat = CatalogSnapshot::current();
-        assert_eq!(cat.themes.len(), 14);
-        assert_eq!(cat.extensions.len(), 23);
+        assert_eq!(cat.themes.len(), 15);
+        assert_eq!(cat.extensions.len(), 28);
         assert_eq!(cat.motion_profiles.len(), 3);
-        assert_eq!(cat.player_bar_styles.len(), 8);
+        assert_eq!(cat.player_bar_styles.len(), 9);
         assert_eq!(cat.button_styles.len(), 5);
         assert_eq!(cat.pfp_frames.len(), 6);
         assert_eq!(cat.font_families.len(), 6);
@@ -1150,7 +1171,7 @@ mod tests {
 
     #[test]
     fn app_version_is_v050_and_matches_cargo_package() {
-        assert_eq!(get_app_version(), "0.7.1");
+        assert_eq!(get_app_version(), "0.8.0");
         assert_eq!(get_app_version(), env!("CARGO_PKG_VERSION"));
     }
 
@@ -1161,7 +1182,7 @@ mod tests {
         let ext_dir = root.0.join("extensions");
 
         let initial = build_system_state_with(&cfg_path, &ext_dir, None).expect("initial state");
-        assert_eq!(initial.app_version, "0.7.1");
+        assert_eq!(initial.app_version, "0.8.0");
         assert!(initial.user_extensions.is_empty());
         assert!(initial.config.enabled_user_extensions.is_empty());
 
