@@ -3,6 +3,7 @@ members = [
     "crates/sourcetify-patcher",
     "crates/sourcetify-updater",
     "crates/sourcetify-installer",
+    "crates/sourcetify-player",
     "src-tauri",
 ]
 resolver = "3"
